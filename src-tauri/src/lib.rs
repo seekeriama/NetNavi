@@ -1,5 +1,6 @@
 mod agent;
 mod chat;
+mod desk;
 mod floating;
 mod keys;
 mod local_server;
@@ -7,6 +8,8 @@ mod phone;
 mod quick;
 #[cfg(target_os = "android")]
 mod reminders;
+#[cfg(windows)]
+mod speech;
 mod store;
 mod tools;
 mod tray;
@@ -100,6 +103,8 @@ impl App {
         let outcome = self.change(app, |state| tools::run(state, name, input))?;
         if outcome.effect == Some(tools::Effect::Battle) {
             let _ = app.emit("navi-battle", ());
+            #[cfg(windows)]
+            desk::open(app);
             #[cfg(target_os = "android")]
             floating::open_app();
         }
@@ -355,9 +360,17 @@ pub fn run() {
     // Mở app lần nữa thì hiện cửa sổ đang có, để không có hai navi cùng nghe micro. Phải là plugin đầu tiên.
     #[cfg(windows)]
     let builder = builder
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| desk::open(app)))
         .plugin(tauri_plugin_autostart::Builder::new().arg(tray::HIDDEN).build())
         .on_window_event(tray::on_window);
+    let handler: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> = Box::new(tauri::generate_handler![
+        snapshot, send, approve, save_settings, save_key, list_models, add_task, complete_task, forget, battle_won, clear_chat,
+        voice::voice_ready, voice::voice_speak, voice::voice_hush, voice::voice_listen, voice::voice_stop,
+        floating::float_permission, floating::float_set,
+        wake::wake_state, wake::wake_listen, wake::wake_stop, wake::wake_mute, wake::wake_mics,
+        tray::window_shown, tray::autostart, tray::set_autostart,
+        desk::desk_near, desk::desk_tap, desk::desk_press, desk::desk_menu, desk::desk_grab, desk::desk_drag, desk::desk_drop, desk::desk_bubble
+    ]);
     builder
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
@@ -374,23 +387,30 @@ pub fn run() {
             app.manage(App { store: Mutex::new(store), session: Default::default(), approval: Mutex::new(None), http, server });
             #[cfg(windows)]
             {
+                desk::build(app.handle(), &data)?;
                 tray::build(app.handle())?;
+                speech::start(&data);
                 wake::start(app.handle(), &data, &settings);
-                if std::env::args().any(|a| a == tray::HIDDEN) && let Some(w) = app.get_webview_window("main") {
-                    w.hide()?;
+                // Cửa sổ chính sinh ra đã ẩn. Chế độ trợ lý chỉ cần navi nhỏ.
+                if settings.wake || std::env::args().any(|a| a == tray::HIDDEN) {
+                    desk::shrink(app.handle());
+                } else {
+                    desk::open(app.handle());
                 }
             }
             start_server(app.handle().clone());
             watch_tasks(app.handle().clone());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
-            snapshot, send, approve, save_settings, save_key, list_models, add_task, complete_task, forget, battle_won, clear_chat,
-            voice::voice_ready, voice::voice_speak, voice::voice_hush, voice::voice_listen, voice::voice_stop,
-            floating::float_permission, floating::float_set,
-            wake::wake_state, wake::wake_listen, wake::wake_stop, wake::wake_mute, wake::wake_mics,
-            tray::window_shown, tray::autostart, tray::set_autostart
-        ])
+        .invoke_handler(move |invoke| {
+            // Hai cửa sổ nhỏ chỉ được gọi vài lệnh hiện hình, không đọc được trí nhớ hay cài đặt.
+            #[cfg(windows)]
+            if !desk::allows(invoke.message.webview_ref().label(), invoke.message.command()) {
+                invoke.resolver.reject("Cửa sổ này không được dùng lệnh đó");
+                return true;
+            }
+            handler(invoke)
+        })
         .run(tauri::generate_context!())
         .expect("không khởi động được NetNavi");
 }

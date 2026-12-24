@@ -2,7 +2,7 @@ import '@fontsource/be-vietnam-pro/400.css';
 import '@fontsource/be-vietnam-pro/600.css';
 import '@fontsource/be-vietnam-pro/700.css';
 import './style.css';
-import { call, on, phone, preview, type Model, type Provider, type Settings, type Snapshot, type Task } from './api';
+import { call, on, phone, preview, tell, type Desk, type Model, type Provider, type Settings, type Snapshot, type Task } from './api';
 import { Battle, CHIPS, GAUGE, PERKS, STAGES, type BattleEvent, type ChipId } from './battle';
 import { LEVEL, duck, music, musicOn, setMusicOn, step, stepLength } from './music';
 import { clearLook, saveLook, savedLook } from './looks';
@@ -21,6 +21,8 @@ const field = (name: string) => form.elements.namedItem(name) as HTMLInputElemen
 const stage = new Stage($<HTMLCanvasElement>('stage'), createWarrior());
 
 let snap!: Snapshot;
+/** Đã khởi động xong, có thể nói chuyện. */
+let ready = false;
 let busy = false;
 let streamed = '';
 let battle: Battle | null = null;
@@ -44,6 +46,25 @@ function split(text: string): { emotion: Emotion; body: string } {
   return { emotion, body: m[2] ? text.slice(m[0].length) : '' };
 }
 
+// Navi nhỏ trên màn hình Windows chỉ hiện lại những gì cửa sổ này báo sang.
+const desktop = !phone && !preview;
+const desk = { mode: 'idle' as Desk['mode'], text: '', mood: '' };
+let frames: Record<string, string> | null = null;
+function mirror(mode: Desk['mode'], text = desk.text, mood = '') {
+  if (!desktop) return;
+  Object.assign(desk, { mode, text, mood });
+  const labels = { hello: tr('Cậu cần gì?', 'What do you need?'), talk: tr('Nói', 'Talk'), stop: tr('Dừng', 'Stop'), yes: tr('Mở', 'Open'), no: tr('Không mở', "Don't open"), close: tr('Đóng', 'Close') };
+  tell('desk', { ...desk, labels } satisfies Desk);
+}
+function syncDesk() {
+  frames = stage.portraits() ?? frames;
+  if (frames) tell('desk-frames', frames);
+}
+/** Kết thúc câu đang nói; gọi sớm khi người dùng ngắt lời. */
+let rested: () => void = () => {};
+/** Đang ghi câu lệnh. */
+let hearing = false;
+
 /** Navi nói một câu: hiện chữ, đổi nét mặt, đọc thành tiếng nếu bật. */
 function say(text: string, emotion: Emotion = 'neutral', problem = false, aloud = localStorage.getItem('voice') === 'on') {
   clearTimeout(quiet);
@@ -55,8 +76,10 @@ function say(text: string, emotion: Emotion = 'neutral', problem = false, aloud 
   stage.emotion = emotion;
   stage.talking = true;
   stage.act(emotion === 'happy' ? 'cheer' : 'talk', emotion === 'happy' ? 1.8 : Infinity);
-  const rest = () => {
-    if (busy || battle) return;
+  mirror('talking', text, emotion);
+  const rest = rested = () => {
+    if (busy || battle || hearing) return;
+    mirror('idle');
     stage.talking = false;
     stage.act('idle');
     quiet = setTimeout(() => { if (!battle) stage.emotion = 'neutral'; }, 4000);
@@ -87,6 +110,7 @@ async function ask(text: string, spoken = false) {
   stage.act('think');
   speech.classList.remove('problem');
   speech.textContent = tr('Để tôi xem…', 'Let me see…');
+  mirror('thinking', speech.textContent);
   try {
     const { emotion, body } = split(await call<string>('send', { message: text }));
     busy = false;
@@ -121,9 +145,11 @@ on<string>('navi-text', (chunk) => {
   stage.emotion = emotion;
   stage.talking = true;
   stage.act('talk');
+  mirror('talking', body, emotion);
 });
 on<{ name: string }>('navi-using', ({ name }) => {
   speech.textContent = DOING[name] ?? 'Đang xử lý…';
+  mirror('thinking', speech.textContent);
   stage.talking = false;
   stage.act('think');
 });
@@ -131,12 +157,32 @@ on<string>('navi-approve', (url) => {
   $('ask-url').textContent = url;
   $('ask').hidden = false;
   $('ask-no').focus();
+  mirror('asking', `${tr('Mở liên kết này nhé?', 'Open this link?')}\n${url}`);
 });
-on('navi-approve-end', () => { $('ask').hidden = true; });
+on('navi-approve-end', () => { $('ask').hidden = true; if (busy) mirror('thinking', tr('Để tôi xem…', 'Let me see…')); });
 for (const [id, yes] of [['ask-yes', true], ['ask-no', false]] as const) {
-  $(id).addEventListener('click', () => { $('ask').hidden = true; void call('approve', { yes }); });
+  $(id).addEventListener('click', () => { $('ask').hidden = true; mirror('thinking', tr('Để tôi xem…', 'Let me see…')); void call('approve', { yes }); });
 }
-on<Task>('navi-reminder', (task) => { if (!busy) say(tr(`Đến giờ rồi: ${task.title}.`, `It's time: ${task.title}.`), 'surprised'); });
+// Nhắc việc: trên máy tính thì đọc to, và chờ tới lúc rảnh chứ không bỏ qua.
+const reminders: string[] = [];
+let reminding: ReturnType<typeof setInterval> | undefined;
+function remind() {
+  if (busy || hearing || isSpeaking()) return;
+  const text = reminders.shift();
+  if (!text) { clearInterval(reminding); reminding = undefined; return; }
+  const aloud = localStorage.getItem('remind') !== 'off';
+  play('ready');
+  if (!battle) say(text, 'surprised', false, aloud);
+  else if (aloud) speak(text, () => {});
+}
+on<Task>('navi-reminder', (task) => {
+  const text = tr(`Đến giờ rồi: ${task.title}.`, `It's time: ${task.title}.`);
+  if (!desktop) { if (!busy) say(text, 'surprised'); return; }
+  const user = snap.settings.user_name;
+  reminders.push(user ? tr(`${user} ơi, đến giờ rồi: ${task.title}.`, `${user}, it's time: ${task.title}.`) : text);
+  reminding ??= setInterval(remind, 1500);
+  remind();
+});
 on('navi-state', () => void refresh().then(() => { if (history.open) showHistory(); }));
 on('navi-battle', () => startBattle());
 
@@ -154,17 +200,20 @@ if (canListen) {
   const listen = (started = false) => {
     clearTimeout(quiet);
     hush();
+    hearing = true;
     mic.textContent = 'Dừng';
     speech.classList.remove('problem');
     speech.textContent = tr('Tôi đang nghe…', "I'm listening…");
+    mirror('listening', speech.textContent);
     stage.talking = false;
     stage.act('listen');
     stop = listenOnce((text) => { message.value = text; }, (heard, error = '') => {
       stop = null;
+      hearing = false;
       mic.textContent = 'Nói';
       stage.act('idle');
       message.value = '';
-      if (battle) return;
+      if (battle) return mirror('idle');
       if (error === 'mic') say(tr('Micro vừa mất kết nối. Cậu kiểm tra lại giúp tôi nhé.', 'I lost the microphone. Could you check it?'), 'sad', true);
       else if (error && !phone && error !== 'aborted') say(error, 'sad', true);
       else if (heard && !busy) void ask(heard, true);
@@ -193,16 +242,25 @@ if (canListen) {
       $('wake-state').hidden = state === 'off' || state === 'listening';
       $('wake-state').classList.toggle('problem', problem);
       $('wake-state').textContent = problem ? state.slice(6) : state === 'paused' ? 'Tạm dừng nghe, micro đã tắt' : 'Đang chờ “OK Navi”';
+      // Cửa sổ này thường đang ẩn, nên lỗi micro phải nói ra ở bong bóng.
+      if (problem && ready && !busy) say(state.slice(6), 'sad', true);
     };
     on<string>('wake-state', show);
     void call<string>('wake_state').then(show);
   }
 }
 
+if (desktop) on<string>('desk-press', (kind) => {
+  if (kind === 'hello') { if (ready) { if (frames) tell('desk-frames', frames); mirror(desk.mode); } }
+  else if (kind === 'hush') { clearTimeout(quiet); hush(); rested(); }
+  else if (kind === 'talk' || kind === 'stop') { if (hearing === (kind === 'stop')) $('mic').click(); }
+  else if (!$('ask').hidden) $(kind === 'yes' ? 'ask-yes' : 'ask-no').click();
+});
+
 // Navi nổi trên ứng dụng khác
 const floating = () => phone && localStorage.getItem('float') === 'on';
 async function syncFloat(redraw = true) {
-  if (!phone) return;
+  if (!phone) return syncDesk();
   const labels = {
     running: tr(`${snap.settings.navi_name} đang ở cạnh cậu`, `${snap.settings.navi_name} is with you`),
     hello: tr('Cậu cần gì?', 'What do you need?'), talk: tr('Nói', 'Talk'), stop: tr('Dừng', 'Stop'), open: tr('Mở app', 'Open app'), hide: tr('Ẩn', 'Hide'),
@@ -352,10 +410,11 @@ function openSettings() {
   for (const name of ['provider', 'navi_name', 'user_name', 'model', 'local_url', 'server_script', 'language', 'knowledge_dir'] as const) field(name).value = snap.settings[name];
   field('key').value = '';
   field('voice').checked = localStorage.getItem('voice') === 'on';
+  field('remind').checked = localStorage.getItem('remind') !== 'off';
   field('float').checked = floating();
   if (!phone) void showWake();
   void showProvider();
-  $('voice-state').textContent = hasVoice() ? '' : phone ? 'Điện thoại chưa có giọng đọc cho ngôn ngữ này. Thêm trong Cài đặt của máy, tìm “Chuyển văn bản sang lời nói”.' : 'Máy chưa có giọng đọc cho ngôn ngữ này. Thêm trong Windows: Settings, Time & language, Speech.';
+  $('voice-state').textContent = hasVoice() ? '' : phone ? 'Điện thoại chưa có giọng đọc cho ngôn ngữ này. Thêm trong Cài đặt của máy, tìm “Chuyển văn bản sang lời nói”.' : 'Chưa có giọng đọc. Chạy models.ps1 trong thư mục dự án để tải giọng tiếng Việt.';
   $('settings-error').textContent = '';
   $<HTMLDialogElement>('settings').showModal();
 }
@@ -376,6 +435,7 @@ form.addEventListener('submit', async (e) => {
     if (!phone && !preview) await call('set_autostart', { on: field('autostart').checked });
     if (settings.provider !== 'local' && field('key').value) await call('save_key', { provider: settings.provider, key: field('key').value });
     localStorage.setItem('voice', field('voice').checked ? 'on' : 'off');
+    localStorage.setItem('remind', field('remind').checked ? 'on' : 'off');
     localStorage.setItem('float', field('float').checked ? 'on' : 'off');
     const file = field('vrm').files?.[0];
     if (file) {
@@ -438,6 +498,7 @@ function startBattle() {
   hush();
   clearTimeout(quiet);
   stage.talking = false;
+  mirror('idle');
   const b = battle = new Battle(snap.level, snap.wins, snap.chips);
   syncEars();
   (document.activeElement as HTMLElement | null)?.blur();
@@ -625,6 +686,10 @@ try {
   }
 } catch (error) { console.error('Không tải được ngoại hình đã lưu', error); }
 if (floating()) await syncFloat().catch(console.error);
+if (desktop) syncDesk();
+ready = true;
+const deafness = desktop ? await call<string>('wake_state') : '';
 if (preview) say('Đây là bản xem trước giao diện, tôi chưa có bộ não. Cậu vẫn đấu với virus được.');
+else if (deafness.startsWith('error:')) say(deafness.slice(6), 'sad', true);
 else if (snap.settings.provider !== 'local' && !snap.has_key[snap.settings.provider]) say(`Tôi là ${snap.settings.navi_name}. Mở Cài đặt, thêm API key${phone ? '' : ' hoặc chọn model trên máy'} để đánh thức tôi nhé.`);
 else say(snap.settings.user_name ? tr(`${snap.settings.user_name}, tôi sẵn sàng rồi.`, `${snap.settings.user_name}, I'm ready.`) : tr('Tôi sẵn sàng rồi! Cậu tên gì?', "I'm fired up and ready! What's your name?"), 'happy');

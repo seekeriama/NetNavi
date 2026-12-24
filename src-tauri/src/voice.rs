@@ -1,4 +1,4 @@
-//! Nghe và nói trên Android, nối với `VoicePlugin.kt`. Máy tính dùng giọng nói của WebView nên không gọi tới đây.
+//! Nghe và nói. Android nối với `VoicePlugin.kt`; Windows đọc bằng `speech.rs` và nghe bằng `wake.rs`.
 
 #[cfg(target_os = "android")]
 mod imp {
@@ -63,7 +63,23 @@ mod imp {
     }
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(windows)]
+mod imp {
+    use tauri::AppHandle;
+
+    use crate::speech;
+
+    pub async fn ready(language: String) -> Result<bool, String> { Ok(speech::ready(&language)) }
+    pub async fn speak(text: String, _language: String) -> Result<(), String> { speech::speak(text).await }
+    pub async fn hush() -> Result<(), String> {
+        speech::hush();
+        Ok(())
+    }
+    pub async fn listen(_app: AppHandle, _language: String) -> Result<String, String> { Err("unavailable".into()) }
+    pub async fn stop() -> Result<(), String> { Ok(()) }
+}
+
+#[cfg(not(any(target_os = "android", windows)))]
 mod imp {
     use tauri::AppHandle;
 

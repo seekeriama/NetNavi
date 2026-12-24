@@ -1,0 +1,23 @@
+:root { font-family: 'Be Vietnam Pro', system-ui, sans-serif; font-size: 15px; line-height: 1.45; color: #0b1a45; }
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { background: transparent; overflow: hidden; user-select: none; }
+#navi { display: block; width: 100vw; height: 100vh; object-fit: contain; cursor: pointer; }
+#bubble {
+  --tail: 36px; position: relative; margin: 6px 12px; padding: 12px 14px; border: 1px solid #a9bfe6; border-radius: 18px; background: #fff;
+}
+/* Đuôi chỉ vào navi. */
+#bubble::before {
+  content: ''; position: absolute; top: calc(var(--tail) - 13px); right: -7px; width: 14px; height: 14px; background: #fff;
+  border: 1px solid #a9bfe6; border-width: 1px 1px 0 0; transform: rotate(45deg);
+}
+#bubble.left::before { right: auto; left: -7px; border-width: 0 0 1px 1px; }
+#line { max-height: 200px; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.row { display: flex; gap: 8px; margin-top: 12px; }
+button { font: inherit; font-weight: 600; min-height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: #e6ecfa; color: inherit; cursor: pointer; }
+button:hover { background: #d3def5; }
+button.main { background: #f2b632; color: #2a1a05; }
+button.main:hover { background: #ffca55; }
+button:disabled { opacity: .5; cursor: default; }
+#close { margin-left: auto; }
+:focus-visible { outline: 3px solid #14306f; outline-offset: 2px; }

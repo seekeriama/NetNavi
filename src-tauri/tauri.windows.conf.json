@@ -1,0 +1,6 @@
+{
+  "app": {
+    "windows": [{ "title": "NetNavi", "width": 420, "height": 860, "minWidth": 340, "minHeight": 600, "visible": false, "focus": false,
+      "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required --disable-background-networking --disable-component-update --disable-background-timer-throttling --host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE *.localhost, EXCLUDE localhost\"" }]
+  }
+}

@@ -1,5 +1,5 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { emit, listen } from '@tauri-apps/api/event';
 import type { ChipId } from './battle';
 
 export interface Task { id: number; title: string; due: string | null; done: boolean }
@@ -11,6 +11,12 @@ export interface Snapshot {
   settings: Settings; memories: Entry[]; notes: Entry[]; tasks: Task[];
   chat: { who: 'user' | 'navi'; text: string }[];
   xp: number; wins: number; chips: Partial<Record<ChipId, number>>; level: number; has_key: Record<'anthropic' | 'openrouter', boolean>;
+}
+
+/** Trạng thái gửi cho navi nhỏ trên màn hình Windows. */
+export interface Desk {
+  mode: 'idle' | 'listening' | 'thinking' | 'talking' | 'asking'; text: string; mood: string;
+  labels: Record<'hello' | 'talk' | 'stop' | 'yes' | 'no' | 'close', string>;
 }
 
 /** Mở bằng trình duyệt thường (không có lõi Rust): giao diện chạy với dữ liệu tạm, navi không suy nghĩ thật. */
@@ -47,6 +53,11 @@ function fake(command: string, args: Record<string, unknown>): unknown {
 
 export async function call<T = void>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   return preview ? (fake(command, args) as T) : invoke<T>(command, args);
+}
+
+/** Gửi cho các cửa sổ khác của app. */
+export function tell(event: string, payload: unknown) {
+  if (!preview) void emit(event, payload);
 }
 
 export function on<T>(event: string, handler: (payload: T) => void) {

@@ -19,11 +19,13 @@ Mỗi nhiệm vụ hoàn thành ngoài đời cho một Battle Chip mới hoặc
 
 ## Gọi bằng "OK Navi" (Windows)
 
-1. Chạy `.\models.ps1` một lần để tải model nghe (khoảng 80 MB, có kiểm mã SHA-256).
+1. Chạy `.\models.ps1` một lần để tải model nghe và giọng đọc tiếng Việt (khoảng 145 MB, có kiểm mã SHA-256).
 2. Mở **Cài đặt**, bật **Luôn chờ "OK Navi"**, chọn micro rồi bấm Lưu.
 3. Nói "OK Navi", chờ tiếng báo hoặc nói liền câu lệnh. Navi chờ tối đa 7 giây, và ghi tối đa 15 giây.
 
-Bấm X thì app thu xuống khay hệ thống và vẫn chờ. Bấm chuột phải vào biểu tượng để tạm dừng nghe (micro tắt hẳn) hoặc thoát.
+Khi bật mục này, app chạy ở chế độ trợ lý: màn hình chỉ có một navi nhỏ. Bấm trái để mở hộp thoại nói chuyện, kéo để dời chỗ,
+bấm phải để mở chương trình đầy đủ, tạm dừng nghe (micro tắt hẳn), giấu navi hoặc thoát. Bấm X hay thu nhỏ cửa sổ lớn thì navi nhỏ trở lại.
+Tới giờ nhắc việc, navi đọc to bằng giọng Piper chạy ngay trên máy (tắt được trong Cài đặt).
 Navi không nghe "OK Navi" trong lúc đang nói, đang xử lý hoặc đang chiến đấu. Hiện chỉ nhận dạng câu lệnh tiếng Việt.
 
 ## Cấu trúc
@@ -34,6 +36,8 @@ Navi không nghe "OK Navi" trong lúc đang nói, đang xử lý hoặc đang ch
 | `src-tauri/src/chat.rs` | Kết nối OpenRouter và model local |
 | `src-tauri/src/local_server.rs` | Bật máy chủ AI local khi mở app, tắt khi thoát |
 | `src-tauri/src/wake.rs` | Chờ "OK Navi", ghi và nhận dạng câu lệnh ngay trên máy (sherpa-onnx) |
+| `src-tauri/src/speech.rs` | Đọc tiếng Việt ngay trên máy |
+| `src-tauri/src/desk.rs`, `src/float.ts` | Navi nhỏ và bong bóng thoại trên màn hình Windows |
 | `src-tauri/src/tray.rs` | Khay hệ thống, mở cùng Windows |
 | `src-tauri/src/tools.rs` | Kỹ năng: nhiệm vụ, trí nhớ, ghi chú, kho kiến thức |
 | `src-tauri/src/store.rs` | Dữ liệu lâu dài (`navi.json` trong thư mục dữ liệu ứng dụng), cấp độ |
@@ -50,6 +54,12 @@ khi bật, các đoạn tài liệu navi đọc cũng được gửi.
 
 Trên Windows, âm thanh từ micro không rời máy và không ghi ra file. Chỉ phần chữ của câu lệnh sau "OK Navi" được gửi như tin nhắn gõ tay.
 Ai nói "OK Navi" gần micro cũng gọi được, vì app chưa phân biệt giọng. Hội thoại lưu trong `navi.json` ở dạng chữ thường trên Windows.
+
+Cửa sổ navi nhỏ và bong bóng chỉ nhận chữ để hiện và báo nút bấm; lõi Rust từ chối mọi lệnh khác từ hai cửa sổ này. WebView không
+tra được tên miền nào ngoài máy, mọi kết nối AI đi qua lõi Rust.
+
+Giọng đọc: `vi_VN-vais1000-medium` của Piper, dữ liệu VAIS-1000 (CC BY 4.0). Phần phiên âm espeak-ng theo giấy phép GPL-3.0, cần lưu ý
+nếu sau này phát hành app cho người khác.
 
 ## Chưa có
 

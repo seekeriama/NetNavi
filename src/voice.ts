@@ -1,9 +1,10 @@
-/** Giọng nói. Đọc: giọng của hệ điều hành. Nghe: máy tính nhận dạng ngay trong lõi Rust (`wake.rs`), điện thoại dùng dịch vụ Android. */
+/** Giọng nói. Đọc: lõi Rust (dịch vụ Android, hoặc giọng tiếng Việt trong `speech.rs` trên Windows), không có thì dùng giọng của WebView. Nghe: máy tính nhận dạng ngay trong lõi Rust (`wake.rs`), điện thoại dùng dịch vụ Android. */
 import { call, on, phone, preview } from './api';
 
 let language = '';
 let voice: SpeechSynthesisVoice | undefined;
-let phoneVoice = false;
+/** Giọng đọc của lõi Rust đã sẵn sàng cho ngôn ngữ đang chọn. */
+let native = false;
 let turn = 0;
 const synth = !phone && 'speechSynthesis' in window ? speechSynthesis : undefined;
 const pick = () => { voice = synth?.getVoices().find((v) => v.lang.toLowerCase().startsWith(language)); };
@@ -13,15 +14,16 @@ export function setLanguage(next: string) {
   const changed = next !== language;
   language = next;
   if (!phone) pick();
-  else if (changed || !phoneVoice) void call<boolean>('voice_ready', { language: tag() }).then((ready) => { phoneVoice = ready; }, () => { phoneVoice = false; });
+  if (!preview && (changed || !native)) void call<boolean>('voice_ready', { language: tag() }).then((ready) => { native = ready; }, () => { native = false; });
 }
 
 synth?.addEventListener('voiceschanged', pick);
 
-export const hasVoice = () => (phone ? phoneVoice : voice !== undefined);
+export const hasVoice = () => native || voice !== undefined;
 
 /** Bỏ ký hiệu Markdown và emoji để không bị đọc thành lời. */
-const plain = (text: string) => text.replace(/https?:\/\/\S+/g, '').replace(/[*_#`~|>]|\p{Extended_Pictographic}|\uFE0F/gu, '').trim();
+const plain = (text: string) => text.replace(/https?:\/\/\S+/g, '').replace(/[*_#`~|>]|\p{Extended_Pictographic}|\uFE0F/gu, '')
+  .replace(/\b(\d{1,2}):([0-5]\d)\b/g, (all, h, m) => (language === 'vi' ? `${+h} giờ${+m ? ` ${+m}` : ''}` : all)).trim();
 
 let speaking = false;
 let onSpeaking: () => void = () => {};
@@ -38,7 +40,7 @@ export function speak(text: string, onEnd: () => void): boolean {
   const mine = turn;
   const end = () => { if (mine === turn) { setSpeaking(false); onEnd(); } };
   setSpeaking(true);
-  if (phone) {
+  if (native) {
     void call('voice_speak', { text: words, language: tag() }).then(end, end);
     return true;
   }
@@ -55,8 +57,8 @@ export function speak(text: string, onEnd: () => void): boolean {
 export function hush() {
   turn++;
   setSpeaking(false);
-  if (phone) void call('voice_hush').catch(() => {});
-  else synth?.cancel();
+  if (native) void call('voice_hush').catch(() => {});
+  synth?.cancel();
 }
 
 export const canListen = !preview;

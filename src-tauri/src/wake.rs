@@ -386,7 +386,7 @@ mod imp {
             };
             match heard {
                 Some(Heard::Wake) => {
-                    crate::tray::show(&self.app);
+                    crate::tray::raise(&self.app);
                     let _ = self.app.emit("wake-word", ());
                     self.say("listening");
                 }
@@ -587,6 +587,8 @@ mod imp {
 
 #[cfg(windows)]
 pub use imp::{pause, setup, start};
+#[cfg(all(windows, test))]
+pub use imp::{Ears, Heard};
 
 #[cfg(not(windows))]
 mod imp {

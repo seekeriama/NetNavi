@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "float",
+  "description": "Navi nhỏ và bong bóng thoại trên Windows: chỉ được nhận sự kiện để hiện chữ và hình.",
+  "platforms": ["windows"],
+  "windows": ["float", "bubble"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

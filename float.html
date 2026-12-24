@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>NetNavi</title>
+</head>
+<body>
+  <img id="navi" alt="Navi" draggable="false" hidden />
+  <section id="bubble" hidden>
+    <p id="line" role="status" aria-live="polite"></p>
+    <div class="row">
+      <button type="button" id="talk" class="main">Nói</button>
+      <button type="button" id="refuse" hidden>Không mở</button>
+      <button type="button" id="close">Đóng</button>
+    </div>
+  </section>
+  <script type="module" src="/src/float.ts"></script>
+</body>
+</html>

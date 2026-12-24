@@ -1,4 +1,4 @@
-//! Khay hệ thống trên Windows: đóng cửa sổ thì navi vẫn chờ ở đây. Kèm tùy chọn mở cùng Windows.
+//! Khay hệ thống trên Windows: đóng cửa sổ thì navi vẫn chờ. Kèm tùy chọn mở cùng Windows.
 
 /// Tham số khi Windows tự mở app: chạy ẩn trong khay.
 #[cfg(windows)]
@@ -9,33 +9,43 @@ mod imp {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use tauri::{
-        AppHandle, Emitter, Manager, Window, WindowEvent,
+        AppHandle, Manager, Window, WindowEvent, Wry,
         menu::{CheckMenuItem, Menu, MenuItem},
         tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     };
     use tauri_plugin_autostart::ManagerExt;
     use tauri_plugin_notification::NotificationExt;
 
+    use crate::desk;
+
     const ID: &str = "navi";
     static TOLD: AtomicBool = AtomicBool::new(false);
+
+    /// Menu dùng chung cho khay và navi nhỏ, nên các dấu chọn luôn khớp nhau.
+    struct Shared(Menu<Wry>);
 
     pub fn build(app: &AppHandle) -> tauri::Result<()> {
         let open = MenuItem::with_id(app, "open", "Mở NetNavi", true, None::<&str>)?;
         let pause = CheckMenuItem::with_id(app, "pause", "Tạm dừng nghe", true, false, None::<&str>)?;
+        let icon = CheckMenuItem::with_id(app, "icon", "Hiện navi trên màn hình", true, desk::wanted(app), None::<&str>)?;
         let quit = MenuItem::with_id(app, "quit", "Thoát", true, None::<&str>)?;
+        let menu = Menu::with_items(app, &[&open, &pause, &icon, &quit])?;
+        app.manage(Shared(menu.clone()));
         let mut tray = TrayIconBuilder::with_id(ID)
             .tooltip("NetNavi")
-            .menu(&Menu::with_items(app, &[&open, &pause, &quit])?)
+            .menu(&menu)
             .show_menu_on_left_click(false)
+            // Nhận cả lệnh từ menu mở trên navi nhỏ.
             .on_menu_event(move |app, event| match event.id.as_ref() {
-                "open" => show(app),
+                "open" => desk::open(app),
                 "pause" => crate::wake::pause(app, pause.is_checked().unwrap_or(false)),
+                "icon" => desk::want(app, icon.is_checked().unwrap_or(true)),
                 "quit" => app.exit(0),
                 _ => {}
             })
             .on_tray_icon_event(|tray, event| {
                 if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
-                    show(tray.app_handle());
+                    desk::open(tray.app_handle());
                 }
             });
         if let Some(icon) = app.default_window_icon() {
@@ -45,14 +55,16 @@ mod imp {
         Ok(())
     }
 
-    /// Hiện cửa sổ lên trên cùng một nhịp nhưng không giành bàn phím, để không cắt ngang việc đang gõ.
-    pub fn show(app: &AppHandle) {
-        if let Some(w) = app.get_webview_window("main") {
-            let _ = w.unminimize();
-            let _ = w.show();
+    pub fn menu(app: &AppHandle) -> Option<Menu<Wry>> {
+        app.try_state::<Shared>().map(|m| m.0.clone())
+    }
+
+    /// Nghe thấy "OK Navi" khi chương trình đang mở: đưa lên trên một nhịp nhưng không giành bàn phím.
+    /// Đang thu nhỏ thì thôi, vì bong bóng cạnh navi nhỏ sẽ trả lời.
+    pub fn raise(app: &AppHandle) {
+        if desk::full(app) && let Some(w) = app.get_webview_window("main") {
             let _ = w.set_always_on_top(true);
             let _ = w.set_always_on_top(false);
-            let _ = app.emit("navi-shown", true);
         }
     }
 
@@ -70,21 +82,29 @@ mod imp {
         }
     }
 
-    /// Bấm X chỉ thu xuống khay. Muốn tắt hẳn thì chọn Thoát trong khay.
+    /// Bấm X, hoặc thu nhỏ ở chế độ trợ lý, thì navi nhỏ ra đứng thay. Muốn tắt hẳn thì chọn Thoát trong menu.
     pub fn on_window(window: &Window, event: &WindowEvent) {
-        if let WindowEvent::CloseRequested { api, .. } = event {
-            api.prevent_close();
-            let _ = window.hide();
-            let _ = window.app_handle().emit("navi-shown", false);
-            if !TOLD.swap(true, Ordering::Relaxed) {
-                let _ = window.app_handle().notification().builder().title("NetNavi vẫn chạy ở khay hệ thống")
-                    .body("Bấm chuột phải vào biểu tượng để tạm dừng nghe hoặc thoát.").show();
+        if window.label() != "main" {
+            return;
+        }
+        let app = window.app_handle();
+        match event {
+            WindowEvent::CloseRequested { api, .. } => {
+                api.prevent_close();
+                if !desk::shrink(app) && !TOLD.swap(true, Ordering::Relaxed) {
+                    let _ = app.notification().builder().title("NetNavi vẫn chạy ở khay hệ thống")
+                        .body("Bấm chuột phải vào biểu tượng để tạm dừng nghe hoặc thoát.").show();
+                }
             }
+            WindowEvent::Resized(_) if window.is_minimized().unwrap_or(false) && desk::assistant(app) => {
+                desk::shrink(app);
+            }
+            _ => {}
         }
     }
 
     pub fn shown(app: &AppHandle) -> bool {
-        app.get_webview_window("main").is_none_or(|w| w.is_visible().unwrap_or(true))
+        desk::full(app)
     }
 
     pub fn autostart(app: &AppHandle) -> bool {
@@ -101,7 +121,7 @@ mod imp {
 }
 
 #[cfg(windows)]
-pub use imp::{build, on_window, show, tell};
+pub use imp::{build, menu, on_window, raise, tell};
 
 #[cfg(not(windows))]
 mod imp {
