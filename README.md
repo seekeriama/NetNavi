@@ -1,0 +1,50 @@
+# NetNavi
+
+Một navi sống trong thiết bị: nhân vật chiến binh 3D (phối màu xanh, trắng, vàng), trò chuyện tiếng Việt, nhận nhiệm vụ, có trí nhớ, và đấu virus.
+Lõi viết bằng Rust (Tauri 2), giao diện bằng Three.js. Cùng mã nguồn dùng cho Windows và (giai đoạn sau) Android.
+
+## Chạy trên Windows
+
+    npm install
+    npm run tauri dev
+
+Mở **Cài đặt**, chọn nhà cung cấp rồi dán key: Anthropic (https://platform.claude.com) hoặc OpenRouter (https://openrouter.ai/keys).
+Chọn **Model trên máy này** để dùng LM Studio (bật Local Server) hoặc Ollama (`http://localhost:11434/v1`), không cần key.
+Mỗi bên có key riêng, lưu trong Windows Credential Manager. Với OpenRouter, chọn model bất kỳ trong danh sách, có lọc miễn phí.
+Nếu có sẵn biến môi trường `ANTHROPIC_API_KEY` thì không cần dán.
+
+Phím khi chiến đấu: mũi tên để di chuyển, Space để bắn (giữ để tụ đạn), X để chém (3 đòn liền), 1-3 để dùng chip.
+Mỗi nhiệm vụ hoàn thành ngoài đời cho một Battle Chip mới hoặc nâng cấp chip.
+
+## Cấu trúc
+
+| File | Vai trò |
+|---|---|
+| `src-tauri/src/agent.rs` | Tính cách, vòng lặp hội thoại với Claude |
+| `src-tauri/src/chat.rs` | Kết nối OpenRouter và model local |
+| `src-tauri/src/tools.rs` | Kỹ năng: nhiệm vụ, trí nhớ, ghi chú, kho kiến thức |
+| `src-tauri/src/store.rs` | Dữ liệu lâu dài (`navi.json` trong thư mục dữ liệu ứng dụng), cấp độ |
+| `src/warrior.ts` | Chiến binh mặc định, dựng bằng code |
+| `src/vrm.ts` | Nạp model VRM của bạn |
+| `src/stage.ts` | Cảnh 3D, tư thế, vẽ trận chiến |
+| `src/battle.ts` | Luật trận chiến |
+
+## Dữ liệu gửi đi
+
+Tin nhắn, điều navi đã nhớ và kết quả kỹ năng được gửi tới nhà cung cấp AI đang chọn (qua OpenRouter thì còn tới hãng của model).
+Với model trên máy này, nội dung trò chuyện không rời máy. Kho kiến thức tắt mặc định;
+khi bật, các đoạn tài liệu navi đọc cũng được gửi.
+
+## Chưa có
+
+- Điều khiển điện thoại, đọc thông báo: cần plugin Kotlin.
+
+## Bản Android
+
+Cắm điện thoại (đã bật Gỡ lỗi USB) rồi chạy `.\android.ps1` để build và cài. Cần Android SDK, NDK và JDK 21.
+
+- `src-tauri/gen/android/.../KeysPlugin.kt`: API key mã hóa bằng Android Keystore.
+- `src-tauri/src/reminders.rs`: giao lịch nhắc cho hệ thống, nên vẫn báo khi app đã đóng.
+- `VoicePlugin.kt`, `src-tauri/src/voice.rs`: nghe và nói bằng dịch vụ giọng nói của điện thoại.
+- `FloatService.kt`, `FloatPlugin.kt`, `src-tauri/src/floating.rs`: navi nổi trên ứng dụng khác, dùng ảnh chụp sẵn từ `Stage.portraits()` cho nhẹ pin.
+- Chưa có trên điện thoại: model chạy trên máy, kho kiến thức.

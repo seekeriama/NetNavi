@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>NetNavi</title>
+</head>
+<body>
+  <main id="app">
+    <canvas id="stage" aria-label="Nhân vật navi"></canvas>
+    <header>
+      <div class="who">
+        <h1 id="name"></h1>
+        <p id="rank"></p>
+        <progress id="xp" max="1" value="0" aria-label="Kinh nghiệm"></progress>
+      </div>
+      <nav>
+        <button type="button" id="open-tasks">Nhiệm vụ</button>
+        <button type="button" id="open-battle">Jack in</button>
+        <button type="button" id="open-settings">Cài đặt</button>
+      </nav>
+      <p id="tip" hidden></p>
+    </header>
+
+    <section id="talk">
+      <div id="ask" hidden>
+        <p>Mở liên kết này trong trình duyệt?</p>
+        <p id="ask-url"></p>
+        <button type="button" id="ask-yes" class="main">Mở</button>
+        <button type="button" id="ask-no">Không mở</button>
+      </div>
+      <p id="speech" role="status" aria-live="polite"></p>
+      <form id="say">
+        <input id="message" autocomplete="off" aria-label="Tin nhắn" />
+        <button type="button" id="mic" hidden>Nói</button>
+        <button type="submit" class="main">Gửi</button>
+      </form>
+    </section>
+
+    <section id="fight" hidden>
+      <div class="bars">
+        <label>Navi <progress id="hp-navi"></progress></label>
+        <label><span id="virus-name">Virus</span> <progress id="hp-virus"></progress></label>
+      </div>
+      <div id="perks" role="group" aria-label="Chọn nâng cấp" hidden></div>
+      <div id="chips" role="group" aria-label="Battle Chip"></div>
+      <progress id="gauge" aria-label="Năng lượng chip"></progress>
+      <div class="pad">
+        <div class="cross">
+          <button type="button" data-move="0,1" aria-label="Tiến">▲</button>
+          <button type="button" data-move="-1,0" aria-label="Trái">◀</button>
+          <button type="button" data-move="1,0" aria-label="Phải">▶</button>
+          <button type="button" data-move="0,-1" aria-label="Lùi">▼</button>
+        </div>
+        <div class="aside">
+          <button type="button" id="mute-music"></button>
+          <button type="button" id="mute"></button>
+          <button type="button" id="leave">Rút lui</button>
+        </div>
+        <div class="attack">
+          <button type="button" id="slash">Chém</button>
+          <button type="button" id="shoot" class="main">Bắn</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="tasks">
+    <h2>Nhiệm vụ</h2>
+    <form id="new-task">
+      <input name="title" placeholder="Việc cần làm" aria-label="Việc cần làm" required />
+      <input name="due" type="datetime-local" aria-label="Nhắc lúc" />
+      <button class="main">Giao</button>
+    </form>
+    <ul id="task-list"></ul>
+    <h3>Battle Chip</h3>
+    <p class="hint">Mỗi nhiệm vụ hoàn thành cho một chip mới hoặc nâng cấp một chip.</p>
+    <ul id="chip-list"></ul>
+    <h3>Trí nhớ</h3>
+    <ul id="memory-list"></ul>
+    <button type="button" class="close">Đóng</button>
+  </dialog>
+
+  <dialog id="settings">
+    <h2>Cài đặt</h2>
+    <form id="settings-form">
+      <label>Tên navi <input name="navi_name" required maxlength="24" /></label>
+      <label>Tên của bạn <input name="user_name" maxlength="40" /></label>
+      <label>Nhà cung cấp AI
+        <select name="provider">
+          <option value="anthropic">Anthropic (Claude)</option>
+          <option value="openrouter">OpenRouter (nhiều hãng, có model miễn phí)</option>
+          <option value="local">Model trên máy này (LM Studio, Ollama)</option>
+        </select>
+      </label>
+      <label data-for="anthropic">Bộ não
+        <select name="model">
+          <option value="claude-opus-5-6">Claude Opus 5.6, giỏi nhất</option>
+          <option value="claude-sonnet-5-6">Claude Sonnet 5.6, cân bằng</option>
+          <option value="claude-haiku-5-5">Claude Haiku 5.5, nhanh và rẻ</option>
+        </select>
+      </label>
+      <div data-for="openrouter" class="models">
+        <label>Tìm model <input id="model-search" type="search" autocomplete="off" placeholder="gemma, glm, claude…" /></label>
+        <label class="check"><input id="model-free" type="checkbox" checked /> Chỉ hiện model miễn phí</label>
+        <select id="model-list" size="6" aria-label="Model OpenRouter"></select>
+        <p class="hint" id="model-picked"></p>
+      </div>
+      <div data-for="local" class="models">
+        <label>Địa chỉ máy chủ <input name="local_url" autocomplete="off" /></label>
+        <label>Model trên máy <select id="local-list"></select></label>
+        <button type="button" id="local-refresh">Tìm model</button>
+        <p class="hint" id="local-state"></p>
+      </div>
+      <label>Navi nói
+        <select name="language"><option value="vi">Tiếng Việt</option><option value="en">English</option></select>
+      </label>
+      <label data-desktop>Kho kiến thức (thư mục Markdown) <input name="knowledge_dir" placeholder="Để trống là tắt" /></label>
+      <p class="hint" data-desktop>Khi bật, đoạn tài liệu navi đọc sẽ được gửi tới nhà cung cấp AI đang chọn.</p>
+      <label data-for="anthropic openrouter"><span id="key-label">API key</span> <input name="key" type="password" autocomplete="off" /></label>
+      <p class="hint" id="key-state" data-for="anthropic openrouter"></p>
+      <label class="check"><input name="voice" type="checkbox" /> Đọc câu trả lời thành tiếng</label>
+      <p class="hint" id="voice-state"></p>
+      <label class="check" id="float-row" hidden><input name="float" type="checkbox" /> Navi nổi trên màn hình khi dùng ứng dụng khác</label>
+      <p class="hint" id="float-state"></p>
+      <label>Ngoại hình (file .vrm) <input name="vrm" type="file" accept=".vrm" /></label>
+      <button type="button" id="default-look">Dùng chiến binh mặc định</button>
+      <p id="settings-error" role="alert"></p>
+      <div class="row"><button type="button" class="close">Đóng</button><button class="main">Lưu</button></div>
+    </form>
+  </dialog>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
