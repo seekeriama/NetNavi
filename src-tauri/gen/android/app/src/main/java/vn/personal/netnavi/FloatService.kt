@@ -336,6 +336,7 @@ class FloatService : Service() {
     isAllCaps = false
     gravity = Gravity.CENTER
     setPadding(dp(4), 0, dp(4), 0)
+    filterTouchesWhenObscured = true // bỏ qua cú chạm khi có cửa sổ khác che lên
     setOnClickListener { press() }
   }
 

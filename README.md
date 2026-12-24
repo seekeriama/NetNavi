@@ -51,3 +51,10 @@ Cắm điện thoại (đã bật Gỡ lỗi USB) rồi chạy `.\android.ps1` �
 - `FloatService.kt`, `FloatPlugin.kt`, `src-tauri/src/floating.rs`: navi nổi trên ứng dụng khác, dùng ảnh chụp sẵn từ `Stage.portraits()` cho nhẹ pin.
 - `PhonePlugin.kt`, `src-tauri/src/phone.rs`: mở ứng dụng, báo thức, đèn pin, âm lượng, nhạc, bản đồ. Gọi và nhắn tin chỉ soạn sẵn.
 - Chưa có trên điện thoại: model chạy trên máy, kho kiến thức.
+
+`android.ps1` build bản release và ký bằng khóa riêng trong `%USERPROFILE%\.netnavi` (tự tạo lần đầu, nằm ngoài dự án). Mất khóa này thì
+không cập nhật đè được nữa, phải gỡ app và mất dữ liệu. Mật khẩu trong `release.pass` chỉ mở được bằng đúng tài khoản Windows đã tạo.
+
+Bảo mật trên điện thoại: API key, hội thoại, trí nhớ, ghi chú và nhiệm vụ được mã hóa AES-GCM bằng khóa trong Android Keystore;
+không sao lưu ra ngoài; tắt gỡ lỗi; chặn cửa sổ lạ che lên app. Tên việc đang chờ nhắc vẫn nằm dạng chữ thường trong vùng riêng của app,
+vì hệ thống cần đọc khi app đã đóng. Máy đã bị chiếm quyền root thì mã hóa này không bảo vệ được.

@@ -232,17 +232,17 @@ async fn save_key(handle: AppHandle, provider: Provider, key: String) -> Result<
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn add_task(handle: AppHandle, app: Shared<'_, App>, title: String, due: Option<String>) -> Result<(), String> {
     app.change(&handle, |state| state.add_task(&title, due.as_deref().filter(|d| !d.is_empty())).map(|_| ()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn complete_task(handle: AppHandle, app: Shared<'_, App>, id: u64) -> Result<String, String> {
     app.change(&handle, |state| state.complete_task(id).map(|(_, reward)| reward))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn forget(handle: AppHandle, app: Shared<'_, App>, id: u64) -> Result<(), String> {
     app.change(&handle, |state| {
         state.memories.retain(|m| m.id != id);
@@ -250,7 +250,7 @@ fn forget(handle: AppHandle, app: Shared<'_, App>, id: u64) -> Result<(), String
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn battle_won(handle: AppHandle, app: Shared<'_, App>) -> Result<(), String> {
     app.change(&handle, |state| {
         state.wins += 1;

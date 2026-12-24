@@ -65,6 +65,21 @@ mod imp {
         let handle = HANDLE.get().ok_or("Kho khóa chưa sẵn sàng")?;
         handle.run_mobile_plugin::<()>("save", json!({"name": provider, "value": key})).map_err(|e| e.to_string())
     }
+
+    fn convert(command: &str, text: &str) -> std::io::Result<String> {
+        let handle = HANDLE.get().ok_or_else(|| std::io::Error::other("Kho khóa chưa sẵn sàng"))?;
+        let loaded: Loaded = handle.run_mobile_plugin(command, json!({"value": text})).map_err(std::io::Error::other)?;
+        loaded.value.ok_or_else(|| std::io::Error::other("Kho khóa không trả về dữ liệu"))
+    }
+
+    /// Mã hóa dữ liệu của navi trước khi ghi xuống bộ nhớ điện thoại.
+    pub fn seal(text: String) -> std::io::Result<String> {
+        convert("seal", &text)
+    }
+
+    pub fn unseal(text: &str) -> std::io::Result<String> {
+        convert("unseal", text)
+    }
 }
 
 #[cfg(not(any(windows, target_os = "android")))]
@@ -82,4 +97,4 @@ mod imp {
 
 pub use imp::{load, save};
 #[cfg(target_os = "android")]
-pub use imp::plugin;
+pub use imp::{plugin, seal, unseal};

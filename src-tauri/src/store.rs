@@ -223,6 +223,35 @@ impl State {
     }
 }
 
+/// Đầu file đã mã hóa. Trên Windows dữ liệu vẫn là JSON thường.
+const SEALED: &str = "netnavi1:";
+
+fn encode(state: &State) -> io::Result<String> {
+    let text = serde_json::to_string_pretty(state)?;
+    #[cfg(target_os = "android")]
+    let text = {
+        let sealed = format!("{SEALED}{}", crate::keys::seal(text)?);
+        // Đọc lại được mới cho thay file cũ.
+        if decode(&sealed).is_none() {
+            return Err(io::Error::other("Bản mã hóa không đọc lại được"));
+        }
+        sealed
+    };
+    Ok(text)
+}
+
+fn decode(text: &str) -> Option<State> {
+    #[cfg(target_os = "android")]
+    if let Some(sealed) = text.strip_prefix(SEALED) {
+        // Keystore đôi khi bận ngay sau khi máy khởi động.
+        return (0..3).find_map(|n| {
+            std::thread::sleep(std::time::Duration::from_millis(300 * n));
+            serde_json::from_str(&crate::keys::unseal(sealed).ok()?).ok()
+        });
+    }
+    serde_json::from_str(text).ok()
+}
+
 pub struct Store {
     path: PathBuf,
     pub state: State,
@@ -234,10 +263,14 @@ impl Store {
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
         }
+        let mut plain = false;
         let state = match fs::read_to_string(path) {
-            Ok(text) => match serde_json::from_str(&text) {
-                Ok(state) => state,
-                Err(_) => {
+            Ok(text) => match decode(&text) {
+                Some(state) => {
+                    plain = !text.starts_with(SEALED);
+                    state
+                }
+                None => {
                     let stamp = Local::now().format("%Y%m%d-%H%M%S");
                     fs::rename(path, path.with_extension(format!("{stamp}.broken")))?;
                     State::default()
@@ -246,12 +279,17 @@ impl Store {
             Err(e) if e.kind() == io::ErrorKind::NotFound => State::default(),
             Err(e) => return Err(e),
         };
-        Ok(Self { path: path.into(), state })
+        let store = Self { path: path.into(), state };
+        // Dữ liệu từ bản cũ còn ở dạng chữ thường thì mã hóa luôn. Lỗi thì giữ file cũ, lần lưu sau thử lại.
+        if cfg!(target_os = "android") && plain && let Err(e) = store.save() {
+            eprintln!("Chưa mã hóa được dữ liệu cũ: {e}");
+        }
+        Ok(store)
     }
 
     pub fn save(&self) -> io::Result<()> {
         let temp = self.path.with_extension("tmp");
-        fs::write(&temp, serde_json::to_vec_pretty(&self.state)?)?;
+        fs::write(&temp, encode(&self.state)?)?;
         fs::rename(temp, &self.path)
     }
 }
