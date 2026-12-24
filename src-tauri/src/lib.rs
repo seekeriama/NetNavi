@@ -2,6 +2,7 @@ mod agent;
 mod chat;
 mod floating;
 mod keys;
+mod phone;
 #[cfg(target_os = "android")]
 mod reminders;
 mod store;
@@ -275,7 +276,7 @@ fn watch_tasks(handle: AppHandle) {
 pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(keys::plugin()).plugin(voice::plugin()).plugin(floating::plugin());
+    let builder = builder.plugin(keys::plugin()).plugin(voice::plugin()).plugin(floating::plugin()).plugin(phone::plugin());
     builder
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())

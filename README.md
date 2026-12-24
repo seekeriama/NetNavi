@@ -37,7 +37,7 @@ khi bật, các đoạn tài liệu navi đọc cũng được gửi.
 
 ## Chưa có
 
-- Điều khiển điện thoại, đọc thông báo: cần plugin Kotlin.
+- Đọc thông báo: cần lọc mã OTP và cho chọn từng ứng dụng.
 
 ## Bản Android
 
@@ -47,4 +47,5 @@ Cắm điện thoại (đã bật Gỡ lỗi USB) rồi chạy `.\android.ps1` �
 - `src-tauri/src/reminders.rs`: giao lịch nhắc cho hệ thống, nên vẫn báo khi app đã đóng.
 - `VoicePlugin.kt`, `src-tauri/src/voice.rs`: nghe và nói bằng dịch vụ giọng nói của điện thoại.
 - `FloatService.kt`, `FloatPlugin.kt`, `src-tauri/src/floating.rs`: navi nổi trên ứng dụng khác, dùng ảnh chụp sẵn từ `Stage.portraits()` cho nhẹ pin.
+- `PhonePlugin.kt`, `src-tauri/src/phone.rs`: mở ứng dụng, báo thức, đèn pin, âm lượng, nhạc, bản đồ. Gọi và nhắn tin chỉ soạn sẵn.
 - Chưa có trên điện thoại: model chạy trên máy, kho kiến thức.

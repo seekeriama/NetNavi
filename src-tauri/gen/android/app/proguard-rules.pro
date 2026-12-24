@@ -27,3 +27,4 @@
 -keep class vn.personal.netnavi.FloatPlugin { *; }
 -keep class vn.personal.netnavi.FloatArgs { *; }
 -keep class vn.personal.netnavi.LineArgs { *; }
+-keep class vn.personal.netnavi.PhonePlugin { *; }
