@@ -278,7 +278,7 @@ async function showProvider() {
   if (models.length) return;
   $('model-picked').textContent = 'Đang tải danh sách model…';
   try {
-    models = await call<Model[]>('list_models', { provider, url: '' });
+    models = await call<Model[]>('list_models', { provider, url: '', script: '' });
     const now = models.find((m) => m.id === picked);
     if (now) $<HTMLInputElement>('model-free').checked = now.free;
     showModels();
@@ -290,7 +290,7 @@ async function findLocal() {
   const chosen = list.value || snap.settings.local_model;
   $('local-state').textContent = 'Đang tìm model…';
   try {
-    const found = await call<Model[]>('list_models', { provider: 'local', url: field('local_url').value });
+    const found = await call<Model[]>('list_models', { provider: 'local', url: field('local_url').value, script: field('server_script').value });
     list.replaceChildren(...found.map((m) => new Option(m.name, m.id, false, m.id === chosen)));
     $('local-state').textContent = found.length ? 'Miễn phí, không cần mạng, dữ liệu không rời máy. Navi không tra web được khi dùng model này.' : 'Máy chủ đang chạy nhưng chưa có model nào.';
   } catch (error) {
@@ -301,7 +301,7 @@ async function findLocal() {
 
 function openSettings() {
   picked = snap.settings.openrouter_model;
-  for (const name of ['provider', 'navi_name', 'user_name', 'model', 'local_url', 'language', 'knowledge_dir'] as const) field(name).value = snap.settings[name];
+  for (const name of ['provider', 'navi_name', 'user_name', 'model', 'local_url', 'server_script', 'language', 'knowledge_dir'] as const) field(name).value = snap.settings[name];
   field('key').value = '';
   field('voice').checked = localStorage.getItem('voice') === 'on';
   field('float').checked = floating();
@@ -321,7 +321,7 @@ $('model-list').addEventListener('change', () => { picked = $<HTMLSelectElement>
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
-    const values = Object.fromEntries(['provider', 'navi_name', 'user_name', 'model', 'local_url', 'language', 'knowledge_dir'].map((n) => [n, field(n).value.trim()]));
+    const values = Object.fromEntries(['provider', 'navi_name', 'user_name', 'model', 'local_url', 'server_script', 'language', 'knowledge_dir'].map((n) => [n, field(n).value.trim()]));
     const settings = { ...values, openrouter_model: picked, local_model: $<HTMLSelectElement>('local-list').value || snap.settings.local_model } as unknown as Settings;
     await call('save_settings', { settings });
     if (settings.provider !== 'local' && field('key').value) await call('save_key', { provider: settings.provider, key: field('key').value });

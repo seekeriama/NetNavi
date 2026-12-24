@@ -2,6 +2,7 @@ mod agent;
 mod chat;
 mod floating;
 mod keys;
+mod local_server;
 mod phone;
 #[cfg(target_os = "android")]
 mod reminders;
@@ -21,6 +22,7 @@ use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 use tokio::sync::oneshot;
 
+use local_server::LocalServer;
 use store::{Provider, Settings, State, Store};
 
 const MODELS: [&str; 3] = ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"];
@@ -30,6 +32,7 @@ pub struct App {
     session: tokio::sync::Mutex<Option<agent::Session>>,
     approval: Mutex<Option<oneshot::Sender<bool>>>,
     http: reqwest::Client,
+    server: LocalServer,
 }
 
 #[derive(Serialize)]
@@ -155,9 +158,11 @@ async fn converse(handle: &AppHandle, message: &str) -> Result<String, String> {
     let brain = brain(&app.http, &settings).ok_or("Tôi chưa được kết nối. Thêm API key trong Cài đặt trước nhé.")?;
     let mut session = app.session.try_lock().map_err(|_| "Tôi đang xử lý việc trước đó.")?;
     if settings.provider == Provider::Local {
-        chat::wake_local(&app.http, &settings.local_url, &settings.local_model, || {
+        let loading = || {
             let _ = handle.emit("navi-using", serde_json::json!({"name": "load_model"}));
-        }).await?;
+        };
+        app.server.ensure(&app.http, &settings.local_url, &settings.server_script, loading).await?;
+        chat::wake_local(&app.http, &settings.local_url, &settings.local_model, loading).await?;
     }
     let reply = agent::send(handle, &brain, &mut session, message).await?;
     app.change(handle, |state| {
@@ -186,6 +191,7 @@ async fn save_settings(handle: AppHandle, app: Shared<'_, App>, settings: Settin
     }
     if settings.provider == Provider::Local {
         chat::check_local_url(&settings.local_url)?;
+        local_server::check_script(&settings.server_script)?;
         if settings.local_model.is_empty() {
             return Err("Hãy chọn một model trên máy".into());
         }
@@ -195,19 +201,26 @@ async fn save_settings(handle: AppHandle, app: Shared<'_, App>, settings: Settin
         return Err("Không tìm thấy thư mục kho kiến thức".into());
     }
     let mut session = app.session.try_lock().map_err(|_| "Đợi tôi trả lời xong rồi đổi cài đặt.")?;
-    app.change(&handle, |state| {
-        state.settings = settings;
-        Ok(())
+    let keep_server = app.change(&handle, |state| {
+        let old = std::mem::replace(&mut state.settings, settings);
+        let new = &state.settings;
+        Ok(new.provider == Provider::Local && (&old.local_url, &old.server_script) == (&new.local_url, &new.server_script))
     })?;
+    if !keep_server {
+        app.server.stop();
+    }
     *session = None;
     Ok(())
 }
 
 #[tauri::command]
-async fn list_models(app: Shared<'_, App>, provider: Provider, url: String) -> Result<Vec<chat::Model>, String> {
+async fn list_models(app: Shared<'_, App>, provider: Provider, url: String, script: String) -> Result<Vec<chat::Model>, String> {
     match provider {
         Provider::OpenRouter => chat::models(&app.http).await,
-        Provider::Local => chat::local_models(&app.http, url.trim()).await,
+        Provider::Local => {
+            app.server.ensure(&app.http, url.trim(), script.trim(), || {}).await?;
+            chat::local_models(&app.http, url.trim()).await
+        }
         Provider::Anthropic => Ok(Vec::new()),
     }
 }
@@ -246,6 +259,19 @@ fn battle_won(handle: AppHandle, app: Shared<'_, App>) -> Result<(), String> {
     })
 }
 
+/// Bật máy chủ local ngay khi mở app để câu đầu tiên không phải chờ nạp model.
+fn start_server(handle: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        let app = handle.state::<App>();
+        let settings = app.store.lock().unwrap().state.settings.clone();
+        if settings.provider == Provider::Local && !settings.server_script.is_empty() {
+            if let Err(e) = app.server.ensure(&app.http, &settings.local_url, &settings.server_script, || {}).await {
+                eprintln!("{e}");
+            }
+        }
+    });
+}
+
 fn watch_tasks(handle: AppHandle) {
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_secs(10));
@@ -281,11 +307,15 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            let store = Store::open(&app.path().app_data_dir()?.join("navi.json"))?;
+            let data = app.path().app_data_dir()?;
+            let store = Store::open(&data.join("navi.json"))?;
+            std::fs::create_dir_all(&data)?;
+            let server = LocalServer::new(data.join("llama-server.log"));
             let http = http().build()?;
             #[cfg(target_os = "android")]
             reminders::sync(app.handle(), &store.state);
-            app.manage(App { store: Mutex::new(store), session: Default::default(), approval: Mutex::new(None), http });
+            app.manage(App { store: Mutex::new(store), session: Default::default(), approval: Mutex::new(None), http, server });
+            start_server(app.handle().clone());
             watch_tasks(app.handle().clone());
             Ok(())
         })

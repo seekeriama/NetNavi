@@ -90,7 +90,7 @@
         <select name="provider">
           <option value="anthropic">Anthropic (Claude)</option>
           <option value="openrouter">OpenRouter (nhiều hãng, có model miễn phí)</option>
-          <option value="local">Model trên máy này (LM Studio, Ollama)</option>
+          <option value="local">Model trên máy này (llama-server, LM Studio, Ollama)</option>
         </select>
       </label>
       <label data-for="anthropic">Bộ não
@@ -108,6 +108,8 @@
       </div>
       <div data-for="local" class="models">
         <label>Địa chỉ máy chủ <input name="local_url" autocomplete="off" /></label>
+        <label>Script bật máy chủ <input name="server_script" autocomplete="off" placeholder="Để trống là không tự bật" /></label>
+        <p class="hint">NetNavi chạy script này khi mở, và tắt máy chủ khi thoát.</p>
         <label>Model trên máy <select id="local-list"></select></label>
         <button type="button" id="local-refresh">Tìm model</button>
         <p class="hint" id="local-state"></p>

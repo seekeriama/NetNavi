@@ -5,7 +5,7 @@ import type { ChipId } from './battle';
 export interface Task { id: number; title: string; due: string | null; done: boolean }
 export interface Entry { id: number; text: string; at: string }
 export type Provider = 'anthropic' | 'openrouter' | 'local';
-export interface Settings { provider: Provider; navi_name: string; user_name: string; model: string; openrouter_model: string; local_model: string; local_url: string; language: 'vi' | 'en'; knowledge_dir: string }
+export interface Settings { provider: Provider; navi_name: string; user_name: string; model: string; openrouter_model: string; local_model: string; local_url: string; server_script: string; language: 'vi' | 'en'; knowledge_dir: string }
 export interface Model { id: string; name: string; input: number | null; output: number | null; free: boolean }
 export interface Snapshot {
   settings: Settings; memories: Entry[]; notes: Entry[]; tasks: Task[];
@@ -18,7 +18,7 @@ export const preview = !isTauri();
 export const phone = !preview && /android/i.test(navigator.userAgent);
 
 const temp: Snapshot = {
-  settings: { provider: 'anthropic', navi_name: 'Astra', user_name: '', model: 'claude-opus-5-6', openrouter_model: '', local_model: '', local_url: 'http://localhost:1234/v1', language: 'vi', knowledge_dir: '' },
+  settings: { provider: 'anthropic', navi_name: 'Astra', user_name: '', model: 'claude-opus-5-6', openrouter_model: '', local_model: '', local_url: 'http://localhost:1234/v1', server_script: '', language: 'vi', knowledge_dir: '' },
   memories: [], notes: [], tasks: [], chat: [], chips: { cannon: 1, sweep: 1, heal: 1 }, xp: 0, wins: 0, level: 1, has_key: { anthropic: false, openrouter: false },
 };
 const handlers = new Map<string, ((p: never) => void)[]>();

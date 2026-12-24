@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 
 pub const DUE_FORMAT: &str = "%Y-%m-%dT%H:%M";
 const CHAT_LOG_LIMIT: usize = 200;
+/// Script có sẵn trên máy của chủ nhân; máy khác không có file này thì tính năng tự tắt.
+const SERVER_SCRIPT: &str = r"G:\Claude\2. Agent\local-qwen-mcp\start-llama.ps1";
 /// (mã, tên), theo thứ tự mở khóa. Ba chip đầu có sẵn. Phải khớp với `CHIPS` trong `src/battle.ts`.
 const CHIPS: [(&str, &str); 6] = [
     ("cannon", "Pháo Hỏa Tinh"), ("sweep", "Trảm Phong"), ("heal", "Hồi Giáp"),
@@ -44,6 +46,8 @@ pub struct Settings {
     pub local_model: String,
     /// Địa chỉ gốc của máy chủ local, ví dụ `http://localhost:1234/v1`.
     pub local_url: String,
+    /// Script PowerShell bật máy chủ local, nhận tham số `-Port`. Rỗng = không tự bật.
+    pub server_script: String,
     /// Ngôn ngữ navi nói. Giao diện luôn là tiếng Việt.
     pub language: Language,
     /// Thư mục Markdown cho phép navi tra cứu. Rỗng = tắt.
@@ -60,6 +64,7 @@ impl Default for Settings {
             openrouter_model: String::new(),
             local_model: String::new(),
             local_url: "http://localhost:1234/v1".into(),
+            server_script: if Path::new(SERVER_SCRIPT).is_file() { SERVER_SCRIPT.into() } else { String::new() },
             language: Language::default(),
             knowledge_dir: String::new(),
         }

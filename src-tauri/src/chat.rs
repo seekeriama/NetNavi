@@ -38,8 +38,10 @@ pub fn check_local_url(url: &str) -> Result<(), String> {
     }
 }
 
+pub const OFFLINE: &str = "Chưa thấy máy chủ AI trên máy này. Bật llama-server, LM Studio hoặc Ollama rồi thử lại nhé.";
+
 fn offline(_: reqwest::Error) -> String {
-    "Chưa thấy máy chủ AI trên máy này. Mở LM Studio và bật Local Server rồi thử lại nhé.".into()
+    OFFLINE.into()
 }
 
 pub async fn local_models(http: &reqwest::Client, base: &str) -> Result<Vec<Model>, String> {

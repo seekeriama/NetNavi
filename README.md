@@ -10,6 +10,7 @@ Lõi viết bằng Rust (Tauri 2), giao diện bằng Three.js. Cùng mã nguồ
 
 Mở **Cài đặt**, chọn nhà cung cấp rồi dán key: Anthropic (https://platform.claude.com) hoặc OpenRouter (https://openrouter.ai/keys).
 Chọn **Model trên máy này** để dùng LM Studio (bật Local Server) hoặc Ollama (`http://localhost:11434/v1`), không cần key.
+Trên Windows, điền **Script bật máy chủ** (file `.ps1` nhận `-Port`) để NetNavi tự bật llama-server khi mở và tắt khi thoát.
 Mỗi bên có key riêng, lưu trong Windows Credential Manager. Với OpenRouter, chọn model bất kỳ trong danh sách, có lọc miễn phí.
 Nếu có sẵn biến môi trường `ANTHROPIC_API_KEY` thì không cần dán.
 
@@ -22,6 +23,7 @@ Mỗi nhiệm vụ hoàn thành ngoài đời cho một Battle Chip mới hoặc
 |---|---|
 | `src-tauri/src/agent.rs` | Tính cách, vòng lặp hội thoại với Claude |
 | `src-tauri/src/chat.rs` | Kết nối OpenRouter và model local |
+| `src-tauri/src/local_server.rs` | Bật máy chủ AI local khi mở app, tắt khi thoát |
 | `src-tauri/src/tools.rs` | Kỹ năng: nhiệm vụ, trí nhớ, ghi chú, kho kiến thức |
 | `src-tauri/src/store.rs` | Dữ liệu lâu dài (`navi.json` trong thư mục dữ liệu ứng dụng), cấp độ |
 | `src/warrior.ts` | Chiến binh mặc định, dựng bằng code |
