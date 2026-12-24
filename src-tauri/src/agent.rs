@@ -28,6 +28,17 @@ pub struct Session {
     talk: Talk,
     turns: usize,
     max_turns: usize,
+    /// Lệnh app đã tự làm từ lượt trước, kể lại cho model ở lượt sau để nó hiểu "tắt nó đi".
+    aside: Vec<String>,
+}
+
+impl Session {
+    pub fn missed(&mut self, user: &str, navi: &str) {
+        self.aside.push(format!("[Done on the phone without you] User: {user} / You: {navi}\n"));
+        if self.aside.len() > 5 {
+            self.aside.remove(0);
+        }
+    }
 }
 
 enum Talk {
@@ -177,13 +188,13 @@ pub async fn send(app: &AppHandle, brain: &Brain, slot: &mut Option<Session>, me
             Brain::Chat { .. } => Talk::Chat(chat::Talk::new(&store.state, system_prompt(&store.state))),
         };
         let max_turns = if store.state.settings.provider == Provider::Local { LOCAL_TURNS } else { MAX_TURNS };
-        *slot = Some(Session { talk, turns: 0, max_turns });
+        *slot = Some(Session { talk, turns: 0, max_turns, aside: Vec::new() });
     }
     let session = slot.as_mut().expect("vừa tạo ở trên");
     let now = Local::now();
     let english = shared.store.lock().unwrap().state.settings.language == Language::En;
     let day = if english { now.format("%A").to_string() } else { weekday(now.weekday().num_days_from_sunday()) };
-    let stamped = format!("[{day}, {}] {message}", now.format("%Y-%m-%d %H:%M"));
+    let stamped = format!("{}[{day}, {}] {message}", session.aside.concat(), now.format("%Y-%m-%d %H:%M"));
     // Làm trên bản sao: lượt lỗi giữa chừng không để lại hội thoại dở dang.
     let text = match (brain, &mut session.talk) {
         (Brain::Claude(client), Talk::Claude(params)) => {
@@ -200,6 +211,7 @@ pub async fn send(app: &AppHandle, brain: &Brain, slot: &mut Option<Session>, me
         _ => return Err("Nhà cung cấp vừa đổi, cậu gửi lại giúp tôi.".into()),
     };
     session.turns += 1;
+    session.aside.clear();
     Ok(text)
 }
 

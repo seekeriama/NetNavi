@@ -4,6 +4,7 @@ mod floating;
 mod keys;
 mod local_server;
 mod phone;
+mod quick;
 #[cfg(target_os = "android")]
 mod reminders;
 mod store;
@@ -161,6 +162,9 @@ async fn converse(handle: &AppHandle, message: &str) -> Result<String, String> {
         return Err("Tin nhắn trống".into());
     }
     let settings = app.store.lock().unwrap().state.settings.clone();
+    if let Some(reply) = do_quickly(handle, &settings, message).await? {
+        return Ok(reply);
+    }
     if settings.provider == Provider::OpenRouter && settings.openrouter_model.is_empty() {
         return Err("Chọn một model OpenRouter trong Cài đặt trước nhé.".into());
     }
@@ -183,6 +187,25 @@ async fn converse(handle: &AppHandle, message: &str) -> Result<String, String> {
         Ok(())
     })?;
     Ok(reply)
+}
+
+/// Lệnh thường ngày thì làm ngay trên máy. `None` nghĩa là cần tới AI, kể cả khi lệnh làm không được.
+async fn do_quickly(handle: &AppHandle, settings: &Settings, message: &str) -> Result<Option<String>, String> {
+    let Some(command) = quick::parse(message, &settings.navi_name).filter(|_| phone::AVAILABLE) else { return Ok(None) };
+    let app = handle.state::<App>();
+    let mut session = app.session.try_lock().map_err(|_| "Tôi đang xử lý việc trước đó.")?;
+    let _ = handle.emit("navi-using", serde_json::json!({"name": command.skill()}));
+    let Ok(reply) = command.run(settings.language).await else { return Ok(None) };
+    let said = agent::strip_tag(&reply);
+    if let Some(session) = session.as_mut() {
+        session.missed(message, said);
+    }
+    app.change(handle, |state| {
+        state.log("user", message);
+        state.log("navi", said);
+        Ok(())
+    })?;
+    Ok(Some(reply))
 }
 
 #[tauri::command]
