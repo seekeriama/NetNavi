@@ -125,7 +125,7 @@ for (const [id, yes] of [['ask-yes', true], ['ask-no', false]] as const) {
   $(id).addEventListener('click', () => { $('ask').hidden = true; void call('approve', { yes }); });
 }
 on<Task>('navi-reminder', (task) => { if (!busy) say(tr(`Đến giờ rồi: ${task.title}.`, `It's time: ${task.title}.`), 'surprised'); });
-on('navi-state', () => void refresh());
+on('navi-state', () => void refresh().then(() => { if (history.open) showHistory(); }));
 on('navi-battle', () => startBattle());
 
 // Nói bằng giọng
@@ -346,6 +346,38 @@ $('default-look').addEventListener('click', async () => {
 });
 
 $('open-settings').addEventListener('click', openSettings);
+// Hội thoại
+const history = $<HTMLDialogElement>('history');
+function showHistory() {
+  $('chat-list').replaceChildren(...snap.chat.map(({ who, text }) => {
+    const li = document.createElement('li');
+    li.className = who;
+    const name = document.createElement('span');
+    name.className = 'sr';
+    name.textContent = who === 'user' ? 'Cậu: ' : `${snap.settings.navi_name}: `;
+    li.append(name, who === 'user' ? text : split(text).body || text);
+    return li;
+  }));
+  $('history-state').textContent = snap.chat.length ? '' : 'Chưa có tin nào.';
+  $<HTMLButtonElement>('clear-chat').disabled = !snap.chat.length;
+  $('clear-chat').textContent = 'Xóa lịch sử';
+  $('chat-list').scrollTop = $('chat-list').scrollHeight;
+}
+$('open-history').addEventListener('click', () => { history.showModal(); showHistory(); });
+$('clear-chat').addEventListener('click', async () => {
+  // Bấm hai lần mới xóa, vì không khôi phục được.
+  if ($('clear-chat').textContent === 'Xóa lịch sử') {
+    $('clear-chat').textContent = 'Bấm lần nữa để xóa';
+    $('history-state').textContent = `Xóa hẳn các tin này. ${snap.settings.navi_name} vẫn giữ nhiệm vụ, ghi chú và trí nhớ.`;
+    return;
+  }
+  try {
+    await call('clear_chat');
+    await refresh();
+    showHistory();
+  } catch (error) { $('history-state').textContent = String(error); }
+});
+
 $('open-tasks').addEventListener('click', () => $<HTMLDialogElement>('tasks').showModal());
 document.querySelectorAll<HTMLButtonElement>('.close').forEach((b) => b.addEventListener('click', () => b.closest('dialog')!.close()));
 

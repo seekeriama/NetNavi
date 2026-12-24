@@ -84,6 +84,12 @@ dialog::backdrop { background: rgb(6 14 40 / .7); }
 dialog form { display: grid; gap: 12px; margin-top: 12px; }
 label { display: grid; gap: 4px; font-size: .875rem; font-weight: 600; }
 label input, label select { font-size: 1rem; font-weight: 400; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#history[open] { display: flex; flex-direction: column; gap: 12px; }
+#history .hint { margin-top: 0; }
+#chat-list { list-style: none; margin: 0; padding: 0; min-height: 0; overflow-y: auto; display: grid; gap: 8px; align-content: start; }
+#chat-list li { max-width: 88%; justify-self: start; padding: 8px 12px; border-radius: 6px; background: var(--paper); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+#chat-list li.user { justify-self: end; background: var(--ink); color: var(--paper); }
 .models { display: grid; gap: 8px; }
 #model-list { height: auto; padding: 4px; }
 #model-list option { padding: 6px 8px; border-radius: 4px; }
@@ -106,7 +112,7 @@ li small { display: block; color: var(--paper-dim); font-size: .875rem; }
 @media (max-width: 419px) {
   header { gap: 8px; }
   nav { width: 100%; }
-  nav button { flex: 1; }
+  nav button { flex: 1 1 auto; padding-inline: 4px; }
   #stage { --top: calc(118px + max(16px, env(safe-area-inset-top))); inset: var(--top) 0 150px; height: calc(100% - 150px - var(--top)); }
   .fighting nav, .diving nav { display: none; }
   .fighting #stage { --top: calc(64px + max(16px, env(safe-area-inset-top))); inset: var(--top) 0 290px; height: calc(100% - 290px - var(--top)); }

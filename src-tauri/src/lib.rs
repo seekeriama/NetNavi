@@ -260,6 +260,18 @@ fn forget(handle: AppHandle, app: Shared<'_, App>, id: u64) -> Result<(), String
     })
 }
 
+/// Xóa lịch sử và bắt đầu cuộc trò chuyện mới, để model không còn thấy tin cũ.
+#[tauri::command]
+async fn clear_chat(handle: AppHandle, app: Shared<'_, App>) -> Result<(), String> {
+    let mut session = app.session.try_lock().map_err(|_| "Đợi tôi trả lời xong rồi xóa nhé.")?;
+    app.change(&handle, |state| {
+        state.chat.clear();
+        Ok(())
+    })?;
+    *session = None;
+    Ok(())
+}
+
 #[tauri::command(async)]
 fn battle_won(handle: AppHandle, app: Shared<'_, App>) -> Result<(), String> {
     app.change(&handle, |state| {
@@ -330,7 +342,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            snapshot, send, approve, save_settings, save_key, list_models, add_task, complete_task, forget, battle_won,
+            snapshot, send, approve, save_settings, save_key, list_models, add_task, complete_task, forget, battle_won, clear_chat,
             voice::voice_ready, voice::voice_speak, voice::voice_hush, voice::voice_listen, voice::voice_stop,
             floating::float_permission, floating::float_set
         ])

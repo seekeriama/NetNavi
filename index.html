@@ -16,6 +16,7 @@
       </div>
       <nav>
         <button type="button" id="open-tasks">Nhiệm vụ</button>
+        <button type="button" id="open-history">Hội thoại</button>
         <button type="button" id="open-battle">Jack in</button>
         <button type="button" id="open-settings">Cài đặt</button>
       </nav>
@@ -64,6 +65,17 @@
       </div>
     </section>
   </main>
+
+  <dialog id="history">
+    <h2>Hội thoại</h2>
+    <p class="hint">Giữ 200 tin gần nhất, lưu trên máy này.</p>
+    <ol id="chat-list" tabindex="0" aria-label="Các tin đã trao đổi"></ol>
+    <p class="hint" id="history-state" role="status"></p>
+    <div class="row">
+      <button type="button" id="clear-chat">Xóa lịch sử</button>
+      <button type="button" class="close">Đóng</button>
+    </div>
+  </dialog>
 
   <dialog id="tasks">
     <h2>Nhiệm vụ</h2>
