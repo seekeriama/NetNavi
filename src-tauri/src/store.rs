@@ -33,6 +33,16 @@ pub enum Language {
     En,
 }
 
+/// Độ nhạy khi chờ "OK Navi": càng nhạy càng dễ gọi nhưng cũng dễ nhầm.
+#[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Sensitivity {
+    Low,
+    #[default]
+    Medium,
+    High,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -52,6 +62,11 @@ pub struct Settings {
     pub language: Language,
     /// Thư mục Markdown cho phép navi tra cứu. Rỗng = tắt.
     pub knowledge_dir: String,
+    /// Luôn chờ "OK Navi" qua micro (chỉ Windows). Tắt mặc định để micro chỉ mở khi người dùng đồng ý.
+    pub wake: bool,
+    /// Mã micro đã chọn. Rỗng = micro mặc định của Windows.
+    pub mic: String,
+    pub sensitivity: Sensitivity,
 }
 
 impl Default for Settings {
@@ -67,6 +82,9 @@ impl Default for Settings {
             server_script: if Path::new(SERVER_SCRIPT).is_file() { SERVER_SCRIPT.into() } else { String::new() },
             language: Language::default(),
             knowledge_dir: String::new(),
+            wake: false,
+            mic: String::new(),
+            sensitivity: Sensitivity::default(),
         }
     }
 }

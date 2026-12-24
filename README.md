@@ -17,6 +17,15 @@ Nếu có sẵn biến môi trường `ANTHROPIC_API_KEY` thì không cần dán
 Phím khi chiến đấu: mũi tên để di chuyển, Space để bắn (giữ để tụ đạn), X để chém (3 đòn liền), 1-3 để dùng chip.
 Mỗi nhiệm vụ hoàn thành ngoài đời cho một Battle Chip mới hoặc nâng cấp chip.
 
+## Gọi bằng "OK Navi" (Windows)
+
+1. Chạy `.\models.ps1` một lần để tải model nghe (khoảng 80 MB, có kiểm mã SHA-256).
+2. Mở **Cài đặt**, bật **Luôn chờ "OK Navi"**, chọn micro rồi bấm Lưu.
+3. Nói "OK Navi", chờ tiếng báo hoặc nói liền câu lệnh. Navi chờ tối đa 7 giây, và ghi tối đa 15 giây.
+
+Bấm X thì app thu xuống khay hệ thống và vẫn chờ. Bấm chuột phải vào biểu tượng để tạm dừng nghe (micro tắt hẳn) hoặc thoát.
+Navi không nghe "OK Navi" trong lúc đang nói, đang xử lý hoặc đang chiến đấu. Hiện chỉ nhận dạng câu lệnh tiếng Việt.
+
 ## Cấu trúc
 
 | File | Vai trò |
@@ -24,6 +33,8 @@ Mỗi nhiệm vụ hoàn thành ngoài đời cho một Battle Chip mới hoặc
 | `src-tauri/src/agent.rs` | Tính cách, vòng lặp hội thoại với Claude |
 | `src-tauri/src/chat.rs` | Kết nối OpenRouter và model local |
 | `src-tauri/src/local_server.rs` | Bật máy chủ AI local khi mở app, tắt khi thoát |
+| `src-tauri/src/wake.rs` | Chờ "OK Navi", ghi và nhận dạng câu lệnh ngay trên máy (sherpa-onnx) |
+| `src-tauri/src/tray.rs` | Khay hệ thống, mở cùng Windows |
 | `src-tauri/src/tools.rs` | Kỹ năng: nhiệm vụ, trí nhớ, ghi chú, kho kiến thức |
 | `src-tauri/src/store.rs` | Dữ liệu lâu dài (`navi.json` trong thư mục dữ liệu ứng dụng), cấp độ |
 | `src/warrior.ts` | Chiến binh mặc định, dựng bằng code |
@@ -36,6 +47,9 @@ Mỗi nhiệm vụ hoàn thành ngoài đời cho một Battle Chip mới hoặc
 Tin nhắn, điều navi đã nhớ và kết quả kỹ năng được gửi tới nhà cung cấp AI đang chọn (qua OpenRouter thì còn tới hãng của model).
 Với model trên máy này, nội dung trò chuyện không rời máy. Kho kiến thức tắt mặc định;
 khi bật, các đoạn tài liệu navi đọc cũng được gửi.
+
+Trên Windows, âm thanh từ micro không rời máy và không ghi ra file. Chỉ phần chữ của câu lệnh sau "OK Navi" được gửi như tin nhắn gõ tay.
+Ai nói "OK Navi" gần micro cũng gọi được, vì app chưa phân biệt giọng. Hội thoại lưu trong `navi.json` ở dạng chữ thường trên Windows.
 
 ## Chưa có
 

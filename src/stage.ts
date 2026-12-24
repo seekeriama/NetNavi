@@ -188,7 +188,7 @@ export class Stage {
       this.gaze.x = (e.clientX / innerWidth - 0.5) * 0.6;
       this.gaze.y = (e.clientY / innerHeight - 0.4) * 0.3;
     });
-    this.renderer.setAnimationLoop((t) => this.frame(t));
+    this.pause(false);
   }
 
   setRig(rig: Rig) {
@@ -343,6 +343,11 @@ export class Stage {
     this.resize();
     this.renderer.render(this.scene, this.camera);
     return frames;
+  }
+
+  /** Ngừng vẽ khi không ai nhìn thấy. */
+  pause(paused: boolean) {
+    this.renderer.setAnimationLoop(paused ? null : (t) => this.frame(t));
   }
 
   private frame(ms: number) {

@@ -8,7 +8,9 @@ mod phone;
 mod reminders;
 mod store;
 mod tools;
+mod tray;
 mod voice;
+mod wake;
 
 use std::{sync::Mutex, time::Duration};
 
@@ -220,6 +222,8 @@ async fn save_settings(handle: AppHandle, app: Shared<'_, App>, settings: Settin
         app.server.stop();
     }
     *session = None;
+    #[cfg(windows)]
+    wake::setup(&handle, &app.store.lock().unwrap().state.settings);
     Ok(())
 }
 
@@ -325,6 +329,12 @@ pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(target_os = "android")]
     let builder = builder.plugin(keys::plugin()).plugin(voice::plugin()).plugin(floating::plugin()).plugin(phone::plugin());
+    // Mở app lần nữa thì hiện cửa sổ đang có, để không có hai navi cùng nghe micro. Phải là plugin đầu tiên.
+    #[cfg(windows)]
+    let builder = builder
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show(app)))
+        .plugin(tauri_plugin_autostart::Builder::new().arg(tray::HIDDEN).build())
+        .on_window_event(tray::on_window);
     builder
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
@@ -334,9 +344,19 @@ pub fn run() {
             std::fs::create_dir_all(&data)?;
             let server = LocalServer::new(data.join("llama-server.log"));
             let http = http().build()?;
+            #[cfg(windows)]
+            let settings = store.state.settings.clone();
             #[cfg(target_os = "android")]
             reminders::sync(app.handle(), &store.state);
             app.manage(App { store: Mutex::new(store), session: Default::default(), approval: Mutex::new(None), http, server });
+            #[cfg(windows)]
+            {
+                tray::build(app.handle())?;
+                wake::start(app.handle(), &data, &settings);
+                if std::env::args().any(|a| a == tray::HIDDEN) && let Some(w) = app.get_webview_window("main") {
+                    w.hide()?;
+                }
+            }
             start_server(app.handle().clone());
             watch_tasks(app.handle().clone());
             Ok(())
@@ -344,7 +364,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             snapshot, send, approve, save_settings, save_key, list_models, add_task, complete_task, forget, battle_won, clear_chat,
             voice::voice_ready, voice::voice_speak, voice::voice_hush, voice::voice_listen, voice::voice_stop,
-            floating::float_permission, floating::float_set
+            floating::float_permission, floating::float_set,
+            wake::wake_state, wake::wake_listen, wake::wake_stop, wake::wake_mute, wake::wake_mics,
+            tray::window_shown, tray::autostart, tray::set_autostart
         ])
         .run(tauri::generate_context!())
         .expect("không khởi động được NetNavi");

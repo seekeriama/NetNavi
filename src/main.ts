@@ -9,7 +9,7 @@ import { clearLook, saveLook, savedLook } from './looks';
 import { EMOTIONS, type Emotion } from './rig';
 import { ALL_SOUNDS, output, play, render, setSound, soundOn, type Sound } from './sound';
 import { Stage } from './stage';
-import { canListen, hasVoice, hush, listenOnce, setLanguage, speak } from './voice';
+import { canListen, hasVoice, hush, isSpeaking, listenOnce, setLanguage, speak, whenSpeaking } from './voice';
 import { createWarrior } from './warrior';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -64,9 +64,20 @@ function say(text: string, emotion: Emotion = 'neutral', problem = false, aloud 
   if (!aloud || !speak(text, rest)) quiet = setTimeout(rest, Math.min(7000, 900 + text.length * 45));
 }
 
+/** Lúc navi nói, suy nghĩ hoặc đang đấu thì bỏ qua "OK Navi", để không tự nghe chính mình. */
+let deaf = false;
+function syncEars() {
+  const next = busy || !!battle || isSpeaking();
+  if (phone || preview || next === deaf) return;
+  deaf = next;
+  void call('wake_mute', { muted: deaf });
+}
+whenSpeaking(syncEars);
+
 /** `spoken`: hỏi bằng giọng thì navi cũng trả lời bằng giọng. */
 async function ask(text: string, spoken = false) {
   busy = true;
+  syncEars();
   sendButton.disabled = true;
   streamed = '';
   clearTimeout(quiet);
@@ -88,6 +99,7 @@ async function ask(text: string, spoken = false) {
     busy = false;
     sendButton.disabled = false;
     $('ask').hidden = true;
+    syncEars();
   }
 }
 
@@ -139,9 +151,7 @@ if (canListen) {
   const mic = $<HTMLButtonElement>('mic');
   let stop: (() => void) | null = null;
   mic.hidden = false;
-  mic.addEventListener('click', () => {
-    if (stop) return stop();
-    if (busy) return;
+  const listen = (started = false) => {
     clearTimeout(quiet);
     hush();
     mic.textContent = 'Dừng';
@@ -155,13 +165,38 @@ if (canListen) {
       stage.act('idle');
       message.value = '';
       if (battle) return;
-      if (heard && !busy) void ask(heard, true);
+      if (error === 'mic') say(tr('Micro vừa mất kết nối. Cậu kiểm tra lại giúp tôi nhé.', 'I lost the microphone. Could you check it?'), 'sad', true);
+      else if (error && !phone && error !== 'aborted') say(error, 'sad', true);
+      else if (heard && !busy) void ask(heard, true);
       else if (error.includes('denied')) say(tr('Tôi cần quyền micro để nghe cậu. Bật trong Cài đặt của điện thoại, mục Ứng dụng, NetNavi, Quyền nhé.', 'I need microphone access to hear you. Turn it on in phone Settings, Apps, NetNavi, Permissions.'), 'sad', true);
       else if (error.includes('network')) say(tr('Mất mạng nên tôi chưa nghe được. Cậu thử lại nhé.', "I couldn't hear you without a connection. Try again?"), 'sad', true);
       else if (!error || error.includes('no-speech') || error.includes('aborted')) say(tr('Tôi chưa nghe rõ. Bấm Nói rồi thử lại nhé.', "I didn't catch that. Tap the button and try again."));
       else say(tr('Máy này chưa nhận giọng nói được, cậu gõ giúp tôi nhé.', "Voice input isn't working on this device. Type it for me?"), 'sad', true);
-    });
+    }, started);
+  };
+  mic.addEventListener('click', () => {
+    if (stop) return stop();
+    if (!busy) listen();
   });
+  on('wake-word', () => {
+    if (busy || battle || stop) { if (!stop) void call('wake_stop'); return; }
+    document.querySelectorAll('dialog').forEach((d) => d.close());
+    play('ready');
+    listen(true);
+  });
+  if (!phone) {
+    // Nằm trong khay thì ngừng vẽ 3D; WebView không tự biết cửa sổ đã ẩn.
+    on<boolean>('navi-shown', (shown) => stage.pause(!shown));
+    void call<boolean>('window_shown').then((shown) => stage.pause(!shown));
+    const show = (state: string) => {
+      const problem = state.startsWith('error:');
+      $('wake-state').hidden = state === 'off' || state === 'listening';
+      $('wake-state').classList.toggle('problem', problem);
+      $('wake-state').textContent = problem ? state.slice(6) : state === 'paused' ? 'Tạm dừng nghe, micro đã tắt' : 'Đang chờ “OK Navi”';
+    };
+    on<string>('wake-state', show);
+    void call<string>('wake_state').then(show);
+  }
 }
 
 // Navi nổi trên ứng dụng khác
@@ -299,12 +334,26 @@ async function findLocal() {
   }
 }
 
+async function showWake() {
+  const { wake, mic, sensitivity } = snap.settings;
+  field('wake').checked = wake;
+  field('sensitivity').value = sensitivity;
+  const list = field('mic') as unknown as HTMLSelectElement;
+  list.replaceChildren(new Option('Micro mặc định của Windows', ''), ...(mic ? [new Option('Micro đã chọn (đang không cắm)', mic, false, true)] : []));
+  if (preview) return;
+  field('autostart').checked = await call<boolean>('autostart');
+  const mics = await call<{ id: string; name: string }[]>('wake_mics');
+  if (mics.some((m) => m.id === mic)) list.options[1].remove();
+  list.append(...mics.map((m) => new Option(m.name, m.id, false, m.id === mic)));
+}
+
 function openSettings() {
   picked = snap.settings.openrouter_model;
   for (const name of ['provider', 'navi_name', 'user_name', 'model', 'local_url', 'server_script', 'language', 'knowledge_dir'] as const) field(name).value = snap.settings[name];
   field('key').value = '';
   field('voice').checked = localStorage.getItem('voice') === 'on';
   field('float').checked = floating();
+  if (!phone) void showWake();
   void showProvider();
   $('voice-state').textContent = hasVoice() ? '' : phone ? 'Điện thoại chưa có giọng đọc cho ngôn ngữ này. Thêm trong Cài đặt của máy, tìm “Chuyển văn bản sang lời nói”.' : 'Máy chưa có giọng đọc cho ngôn ngữ này. Thêm trong Windows: Settings, Time & language, Speech.';
   $('settings-error').textContent = '';
@@ -322,8 +371,9 @@ form.addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
     const values = Object.fromEntries(['provider', 'navi_name', 'user_name', 'model', 'local_url', 'server_script', 'language', 'knowledge_dir'].map((n) => [n, field(n).value.trim()]));
-    const settings = { ...values, openrouter_model: picked, local_model: $<HTMLSelectElement>('local-list').value || snap.settings.local_model } as unknown as Settings;
+    const settings = { ...values, openrouter_model: picked, local_model: $<HTMLSelectElement>('local-list').value || snap.settings.local_model, wake: field('wake').checked, mic: field('mic').value, sensitivity: field('sensitivity').value } as unknown as Settings;
     await call('save_settings', { settings });
+    if (!phone && !preview) await call('set_autostart', { on: field('autostart').checked });
     if (settings.provider !== 'local' && field('key').value) await call('save_key', { provider: settings.provider, key: field('key').value });
     localStorage.setItem('voice', field('voice').checked ? 'on' : 'off');
     localStorage.setItem('float', field('float').checked ? 'on' : 'off');
@@ -389,6 +439,7 @@ function startBattle() {
   clearTimeout(quiet);
   stage.talking = false;
   const b = battle = new Battle(snap.level, snap.wins, snap.chips);
+  syncEars();
   (document.activeElement as HTMLElement | null)?.blur();
   $('app').classList.add('diving');
   $('talk').hidden = true;
@@ -517,6 +568,7 @@ function leaveBattle(text: string, emotion: Emotion) {
   $('app').classList.add('diving');
   stage.jack(() => {
     battle = null;
+    syncEars();
     $('app').classList.remove('fighting');
     stage.endBattle();
   }, () => {
