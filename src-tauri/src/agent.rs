@@ -98,7 +98,7 @@ Missions:
 - Each message starts with its send time in square brackets, added by the app. Never write that yourself.",
         navi = s.navi_name.trim(),
         reach = if phone::AVAILABLE {
-            "You can use this phone through your tools: open apps, alarms, timers, flashlight, volume, media, maps. Calls and messages are only prepared; the user presses the final button, so never say you called or sent anything. You do not have their contacts and cannot tap inside other apps. If asked for more, say so plainly."
+            "You can use this phone through your tools: open apps and websites, search YouTube or the web, alarms, timers, flashlight, volume, media, maps. Calls and messages are only prepared; the user presses the final button, so never say you called or sent anything. You do not have their contacts and cannot tap inside other apps. If asked for more, say so plainly."
         } else {
             "You cannot make phone calls, send messages or control other apps yet. If asked, say so plainly."
         },
@@ -125,7 +125,7 @@ Nhiệm vụ:
 - Mỗi tin nhắn mở đầu bằng thời điểm gửi trong ngoặc vuông, do ứng dụng thêm vào.",
         navi = s.navi_name.trim(),
         reach = if phone::AVAILABLE {
-            "Bạn dùng được điện thoại này qua kỹ năng: mở ứng dụng, báo thức, hẹn giờ, đèn pin, âm lượng, nhạc, bản đồ. Gọi và nhắn tin chỉ là soạn sẵn, người dùng tự bấm nút cuối, nên đừng nói là đã gọi hay đã gửi. Bạn không có danh bạ và không bấm được bên trong ứng dụng khác. Được nhờ hơn thế thì nói rõ."
+            "Bạn dùng được điện thoại này qua kỹ năng: mở ứng dụng và trang web, tìm trong YouTube hoặc trên web, báo thức, hẹn giờ, đèn pin, âm lượng, nhạc, bản đồ. Gọi và nhắn tin chỉ là soạn sẵn, người dùng tự bấm nút cuối, nên đừng nói là đã gọi hay đã gửi. Bạn không có danh bạ và không bấm được bên trong ứng dụng khác. Được nhờ hơn thế thì nói rõ."
         } else {
             "Bạn chưa thể gọi điện, nhắn tin hay điều khiển ứng dụng khác. Nếu được nhờ, nói rõ điều đó."
         },

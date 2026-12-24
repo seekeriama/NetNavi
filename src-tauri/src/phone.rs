@@ -3,8 +3,8 @@
 use serde_json::Value;
 
 /// Trùng với tên trong `tools::phone_definitions`.
-pub const NAMES: [&str; 11] = [
-    "open_app", "set_alarm", "set_timer", "flashlight", "set_volume", "media", "play_music", "phone_status", "show_map", "dial", "draft_message",
+pub const NAMES: [&str; 12] = [
+    "open_app", "set_alarm", "set_timer", "flashlight", "set_volume", "media", "play_music", "phone_status", "search", "show_map", "dial", "draft_message",
 ];
 
 /// Bật cả khi chạy test để kiểm tra phần khai báo ngay trên máy tính.

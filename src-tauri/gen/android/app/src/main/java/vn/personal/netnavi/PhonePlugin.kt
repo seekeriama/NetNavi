@@ -51,6 +51,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         "flashlight" -> flashlight(input.optBoolean("on"))
         "set_volume" -> volume(input.optInt("percent", -1))
         "phone_status" -> status()
+        "search" -> search(text("query"), text("where"))
         "show_map" -> start(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(need(text("place"), "place")))), "Đã mở bản đồ.")
         "dial" -> dial(text("number"))
         "draft_message" -> draft(text("number"), text("text"))
@@ -76,7 +77,29 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   private fun plain(s: String) = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
     .replace(Regex("\\p{Mn}"), "").replace('đ', 'd').filter { it.isLetterOrDigit() }
 
+  private fun search(query: String, where: String): String {
+    need(query, "query")
+    if (where == "youtube") return searchYouTube(query)
+    val url = Uri.parse("https://www.google.com/search?q=" + Uri.encode(query))
+    return start(Intent(Intent.ACTION_VIEW, url), "Đã yêu cầu trình duyệt tìm '$query'. Bạn không nhìn thấy kết quả, đừng tự kể nội dung.")
+  }
+
+  private fun searchYouTube(query: String): String {
+    val id = findApp("YouTube").second
+    // Không dùng ACTION_SEARCH: YouTube bản Morphe chỉ mở lên rồi bỏ qua từ khóa.
+    val url = Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query))
+    return start(Intent(Intent.ACTION_VIEW, url).setPackage(id),
+      "Đã yêu cầu YouTube tìm '$query'. Bạn không nhìn thấy màn hình, nên chỉ nói là đang tìm và nhờ người dùng chọn video hoặc kênh.")
+  }
+
   private fun openApp(name: String): String {
+    val (label, id) = findApp(name)
+    val launch = activity.packageManager.getLaunchIntentForPackage(id) ?: throw Failure("Không mở được $label")
+    return start(launch, "Đã mở $label.")
+  }
+
+  /** Tên hiển thị và tên gói của ứng dụng khớp nhất. */
+  private fun findApp(name: String): Pair<String, String> {
     val wanted = plain(need(name, "name")).ifEmpty { throw Failure("Tên ứng dụng không hợp lệ") }
     val packages = activity.packageManager
     val apps = packages.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
@@ -90,9 +113,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     val found = tests.firstNotNullOfOrNull { test -> apps.filter(test).ifEmpty { null } }
       ?: throw Failure("Không thấy ứng dụng '$name'. Có thể máy dùng tên tiếng Việt hoặc tiếng Anh khác, thử một lần với tên kia.")
     if (found.size > 1) throw Failure("Có nhiều ứng dụng khớp, hỏi người dùng muốn mở cái nào: ${found.take(6).joinToString { it.first }}")
-    val (label, id) = found.single()
-    val launch = packages.getLaunchIntentForPackage(id) ?: throw Failure("Không mở được $label")
-    return start(launch, "Đã mở $label.")
+    return found.single()
   }
 
   private fun alarm(time: String, label: String): String {
@@ -196,6 +217,8 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
       .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
       .putExtra(SearchManager.QUERY, need(query, "query"))
     val app = if (name.isEmpty()) defaultPlayer() else player(name)
+    // YouTube nhận yêu cầu phát theo tên nhưng không làm gì, chỉ tìm kiếm là chạy.
+    if (app != null && plain(app.first) == "youtube") return done(searchYouTube(query), null)
     val able = activity.packageManager.queryIntentActivities(intent, 0).map { it.activityInfo.packageName }
     if (app != null && app.second.packageName in able) intent.setPackage(app.second.packageName)
     else if (name.isNotEmpty()) throw Failure("$name không nhận yêu cầu phát theo tên bài")

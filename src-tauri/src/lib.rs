@@ -112,9 +112,7 @@ impl App {
 
     /// Chỉ mở https, và chỉ khi người dùng bấm đồng ý trong 60 giây.
     async fn open_link(&self, app: &AppHandle, url: &str) -> Result<String, String> {
-        if !url.starts_with("https://") {
-            return Err("Chỉ mở được địa chỉ https".into());
-        }
+        let url = &web_address(url)?;
         let (tx, rx) = oneshot::channel();
         *self.approval.lock().unwrap() = Some(tx);
         let _ = app.emit("navi-approve", url);
@@ -127,6 +125,18 @@ impl App {
         app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())?;
         Ok("Đã mở trong trình duyệt.".into())
     }
+}
+
+/// Model hay viết thiếu `https://`. Giao thức khác, như `file:` hay `intent:`, đều bị từ chối.
+fn web_address(url: &str) -> Result<String, String> {
+    let url = url.trim();
+    let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")).unwrap_or(url);
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    let plain = host.contains('.') && host.chars().all(|c| c.is_alphanumeric() || c == '.' || c == '-');
+    if !plain || rest.contains(char::is_whitespace) {
+        return Err("Chỉ mở được địa chỉ trang web".into());
+    }
+    Ok(format!("https://{rest}"))
 }
 
 #[tauri::command]
@@ -326,4 +336,19 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("không khởi động được NetNavi");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::web_address;
+
+    #[test]
+    fn opens_only_web_addresses() {
+        assert_eq!(web_address("vnexpress.net/tin?a=1").unwrap(), "https://vnexpress.net/tin?a=1");
+        assert_eq!(web_address("http://bbc.com").unwrap(), "https://bbc.com");
+        assert_eq!(web_address("https://a.b/c:d").unwrap(), "https://a.b/c:d");
+        for bad in ["", "youtube", "file:///sdcard/a.txt", "intent://x.y#Intent;end", "javascript:alert(1)", "https://bank.com@evil.com", "a.b c"] {
+            assert!(web_address(bad).is_err(), "{bad}");
+        }
+    }
 }
