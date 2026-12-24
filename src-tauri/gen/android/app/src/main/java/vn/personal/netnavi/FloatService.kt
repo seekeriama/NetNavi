@@ -11,10 +11,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -26,7 +29,9 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
+import android.view.animation.DecelerateInterpolator
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -49,13 +54,17 @@ class FloatService : Service() {
 
   private lateinit var sprite: ImageView
   private lateinit var spriteAt: LayoutParams
+  /** Cửa sổ khung thoại, rộng hơn bong bóng một chút để chứa bóng đổ. */
   private lateinit var panel: LinearLayout
+  private lateinit var bubble: LinearLayout
+  private val shape by lazy { BubbleShape(PAPER, dp(20).toFloat(), dp(TAIL).toFloat()) }
   private lateinit var panelAt: LayoutParams
   private lateinit var line: TextView
   private lateinit var scroll: ScrollView
   private lateinit var talk: Button
-  private lateinit var open: Button
-  private lateinit var close: Button
+  private lateinit var refuse: Button
+  private lateinit var open: ImageButton
+  private lateinit var close: ImageButton
 
   override fun onBind(intent: Intent?): IBinder? = null
 
@@ -81,8 +90,9 @@ class FloatService : Service() {
       startForeground(NOTE, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or if (mic) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0)
     } else startForeground(NOTE, note)
     talk.text = label("talk")
-    open.text = label("open")
-    close.text = label("hide")
+    refuse.text = label("no")
+    open.contentDescription = label("open")
+    close.contentDescription = label("hide")
     draw()
     return START_NOT_STICKY
   }
@@ -123,23 +133,38 @@ class FloatService : Service() {
     line.text = text
     scroll.scrollTo(0, 0)
     if (!visible) return
-    if (panel.parent == null) windows.addView(panel, panelAt)
+    val fresh = panel.parent == null
+    if (fresh) windows.addView(panel, panelAt)
     placePanel()
+    if (fresh) {
+      // Bong bóng nở ra từ phía navi.
+      bubble.pivotX = if (onLeft()) 0f else (panelAt.width - 2 * dp(SHADE)).toFloat()
+      bubble.pivotY = dp(HEAD).toFloat()
+      bubble.scaleX = 0.8f; bubble.scaleY = 0.8f; bubble.alpha = 0f
+      bubble.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(180).setInterpolator(DecelerateInterpolator()).start()
+    }
   }
 
   private fun closePanel() {
     if (panel.parent != null) windows.removeView(panel)
   }
 
-  /** Đặt khung thoại ngay trên đầu navi, hoặc bên dưới nếu phía trên không đủ chỗ. */
+  private fun onLeft() = spriteAt.x + spriteAt.width / 2 < screen().first / 2
+
+  /** Đặt bong bóng ngang hàng với navi, đuôi chỉ vào đầu. */
   private fun placePanel() {
     if (panel.parent == null) return
-    val (width, _) = screen()
-    panelAt.width = minOf(width - dp(24), dp(340))
+    val (width, height) = screen()
+    val left = onLeft()
+    val free = (if (left) width - spriteAt.x - spriteAt.width else spriteAt.x) + dp(OVERLAP)
+    panelAt.width = minOf(free, dp(320))
+    val tail = dp(TAIL)
+    bubble.setPadding(dp(14) + if (left) tail else 0, dp(12), dp(14) + if (left) 0 else tail, dp(12))
     panel.measure(View.MeasureSpec.makeMeasureSpec(panelAt.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
-    val height = panel.measuredHeight
-    panelAt.x = (spriteAt.x + spriteAt.width / 2 - panelAt.width / 2).coerceIn(dp(12), maxOf(dp(12), width - panelAt.width - dp(12)))
-    panelAt.y = if (spriteAt.y - height - dp(6) >= 0) spriteAt.y - height - dp(6) else spriteAt.y + spriteAt.height + dp(6)
+    panelAt.x = if (left) spriteAt.x + spriteAt.width - dp(OVERLAP) else spriteAt.x + dp(OVERLAP) - panelAt.width
+    panelAt.y = spriteAt.y.coerceIn(0, maxOf(0, height - panel.measuredHeight))
+    shape.point(left, (spriteAt.y + dp(HEAD) - panelAt.y - dp(SHADE)).toFloat())
+    bubble.invalidateOutline()
     windows.updateViewLayout(panel, panelAt)
   }
 
@@ -221,8 +246,12 @@ class FloatService : Service() {
     talk.text = label(when (next) { Mode.LISTENING -> "stop"; Mode.ASKING -> "yes"; else -> "talk" })
     talk.isEnabled = next != Mode.THINKING
     talk.alpha = if (talk.isEnabled) 1f else 0.5f
-    close.text = label(if (next == Mode.ASKING) "no" else "hide")
-    open.visibility = if (next == Mode.ASKING) View.GONE else View.VISIBLE
+    val icon = when (next) { Mode.ASKING -> null; Mode.LISTENING -> getDrawable(R.drawable.float_stop); else -> getDrawable(R.drawable.float_mic) }
+    icon?.setTint(ON_AMBER)
+    icon?.setBounds(0, 0, dp(20), dp(20))
+    talk.setCompoundDrawablesRelative(icon, null, null, null)
+    refuse.visibility = if (next == Mode.ASKING) View.VISIBLE else View.GONE
+    for (b in listOf(open, close)) b.visibility = if (next == Mode.ASKING) View.GONE else View.VISIBLE
     if (visible) animate()
   }
 
@@ -257,14 +286,19 @@ class FloatService : Service() {
     spriteAt.x = prefs.getInt("x", width - spriteAt.width)
     spriteAt.y = prefs.getInt("y", height / 2)
     val slop = ViewConfiguration.get(this).scaledTouchSlop
-    var downX = 0f; var downY = 0f; var fromX = 0; var fromY = 0; var moved = false
+    var downX = 0f; var downY = 0f; var fromX = 0; var fromY = 0; var moved = false; var spoke = false
     sprite.setOnTouchListener { _, e ->
       when (e.actionMasked) {
         MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; fromX = spriteAt.x; fromY = spriteAt.y; moved = false }
         MotionEvent.ACTION_MOVE -> {
           val dx = e.rawX - downX; val dy = e.rawY - downY
           if (moved || abs(dx) > slop || abs(dy) > slop) {
-            moved = true
+            if (!moved) {
+              // Cất bong bóng lúc kéo, thả ra thì hiện lại đúng phía.
+              moved = true
+              spoke = panel.parent != null
+              closePanel()
+            }
             moveTo(fromX + dx.toInt(), fromY + dy.toInt())
           }
         }
@@ -273,6 +307,7 @@ class FloatService : Service() {
           val (w, _) = screen()
           moveTo(if (spriteAt.x + spriteAt.width / 2 < w / 2) 0 else w - spriteAt.width, spriteAt.y)
           prefs.edit().putInt("x", spriteAt.x).putInt("y", spriteAt.y).apply()
+          if (spoke) openPanel(line.text.toString())
         }
       }
       true
@@ -284,7 +319,6 @@ class FloatService : Service() {
     spriteAt.x = x.coerceIn(0, width - spriteAt.width)
     spriteAt.y = y.coerceIn(0, maxOf(0, height - spriteAt.height))
     if (visible) windows.updateViewLayout(sprite, spriteAt)
-    placePanel()
   }
 
   @SuppressLint("ClickableViewAccessibility")
@@ -292,55 +326,76 @@ class FloatService : Service() {
     line = TextView(this).apply {
       setTextColor(INK)
       textSize = 16f
-      setPadding(dp(14), dp(10), dp(14), dp(10))
+      setLineSpacing(0f, 1.15f)
     }
     scroll = object : ScrollView(this) {
       override fun onMeasure(width: Int, height: Int) = super.onMeasure(width, MeasureSpec.makeMeasureSpec(dp(200), MeasureSpec.AT_MOST))
     }.apply {
-      background = box(PAPER)
+      isVerticalFadingEdgeEnabled = true
       addView(line)
     }
-    talk = button(AMBER, 0xFF2A1A05.toInt()) { talkPressed() }
-    open = button(INK, PAPER) { openApp() }
-    close = button(INK, PAPER) {
-      if (mode == Mode.ASKING) answer(false) else {
-        VoicePlugin.current?.silence()
-        hide()
-      }
+    talk = button(AMBER, ON_AMBER) { talkPressed() }
+    refuse = button(MIST, INK) { answer(false) }
+    open = iconButton(R.drawable.float_open) { openApp() }
+    close = iconButton(R.drawable.float_hide) {
+      VoicePlugin.current?.silence()
+      hide()
     }
     val row = LinearLayout(this).apply {
-      setPadding(0, dp(8), 0, 0)
-      listOf(talk, open, close).forEachIndexed { i, b ->
-        addView(b, LinearLayout.LayoutParams(0, dp(46), 1f).apply { if (i > 0) leftMargin = dp(8) })
-      }
+      gravity = Gravity.CENTER_VERTICAL
+      setPadding(0, dp(12), 0, 0)
+      addView(talk, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)))
+      addView(refuse, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)).apply { leftMargin = dp(8) })
+      addView(View(context), LinearLayout.LayoutParams(0, 0, 1f)) // đẩy hai nút phụ sang phải
+      for (b in listOf(open, close)) addView(b, LinearLayout.LayoutParams(dp(44), dp(44)).apply { leftMargin = dp(8) })
     }
-    panel = LinearLayout(this).apply {
+    bubble = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
-      background = box(FIELD)
-      setPadding(dp(10), dp(10), dp(10), dp(10))
+      background = shape
+      elevation = dp(6).toFloat()
       addView(scroll)
       addView(row)
+    }
+    panel = LinearLayout(this).apply {
+      setPadding(dp(SHADE), dp(SHADE), dp(SHADE), dp(SHADE))
+      clipToPadding = false
+      clipChildren = false
+      addView(bubble, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
       setOnTouchListener { _, e ->
         if (e.actionMasked == MotionEvent.ACTION_OUTSIDE && mode == Mode.IDLE) closePanel()
         false
       }
     }
     panelAt = overlay(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
-    panelAt.flags = panelAt.flags or LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+    panelAt.flags = panelAt.flags or LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or LayoutParams.FLAG_HARDWARE_ACCELERATED // bóng đổ cần GPU
+    become(Mode.IDLE)
   }
 
   private fun button(fill: Int, ink: Int, press: () -> Unit) = Button(this, null, 0).apply {
-    background = box(fill)
+    background = pill(fill)
     setTextColor(ink)
     textSize = 15f
+    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     isAllCaps = false
+    isSingleLine = true
     gravity = Gravity.CENTER
-    setPadding(dp(4), 0, dp(4), 0)
+    compoundDrawablePadding = dp(6)
+    setPadding(dp(14), 0, dp(14), 0)
     filterTouchesWhenObscured = true // bỏ qua cú chạm khi có cửa sổ khác che lên
     setOnClickListener { press() }
   }
 
-  private fun box(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(6).toFloat() }
+  private fun iconButton(icon: Int, press: () -> Unit) = ImageButton(this, null, 0).apply {
+    background = pill(MIST)
+    setImageResource(icon)
+    setColorFilter(INK)
+    scaleType = ImageView.ScaleType.CENTER
+    filterTouchesWhenObscured = true
+    setOnClickListener { press() }
+  }
+
+  private fun pill(color: Int) = RippleDrawable(ColorStateList.valueOf(0x33000000),
+    GradientDrawable().apply { setColor(color); cornerRadius = dp(22).toFloat() }, null)
 
   private fun overlay(width: Int, height: Int) =
     LayoutParams(width, height, LayoutParams.TYPE_APPLICATION_OVERLAY, LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT)
@@ -356,9 +411,17 @@ class FloatService : Service() {
   companion object {
     private const val NOTE = 0x6e617669
     private const val INK = 0xFF0B1A45.toInt()
-    private const val FIELD = 0xFF14306F.toInt()
-    private const val PAPER = 0xFFF6F7FB.toInt()
+    private const val PAPER = 0xFFFFFFFF.toInt()
+    private const val MIST = 0xFFE6ECFA.toInt()
     private const val AMBER = 0xFFF2B632.toInt()
+    private const val ON_AMBER = 0xFF2A1A05.toInt()
+    // Kích thước tính bằng dp
+    private const val TAIL = 12
+    private const val SHADE = 10
+    /** Độ cao của miệng navi so với đỉnh ảnh. */
+    private const val HEAD = 36
+    /** Ảnh navi có lề trong suốt, cho bong bóng lấn vào để đuôi chạm gần mặt. */
+    private const val OVERLAP = 20
     /** Địa chỉ web, ký hiệu Markdown và emoji không nên đọc thành lời. */
     private val UNSPOKEN = Regex("""https?://\S+|[*_#`~|>\p{So}\uFE0F]""")
 
