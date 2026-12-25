@@ -115,4 +115,4 @@ vì hệ thống cần đọc khi app đã đóng. Máy đã bị chiếm quyề
 
 ## Giấy phép
 
-GPL-3.0-or-later, xem [LICENSE](LICENSE). Bản Windows chứa eSpeak NG (GPLv3) để phiên âm giọng đọc tiếng Việt.
+GPL-3.0-or-later, xem [LICENSE](LICENSE). Bản Windows chứa eSpeak NG (GPLv3) để phiên âm giọng đọc tiếng Việt. Thư viện và model của bên thứ ba: [THIRD_PARTY.md](THIRD_PARTY.md).
