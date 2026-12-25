@@ -11,6 +11,8 @@ use crate::{phone, store::{Language, Provider, State}};
 const MAX_READ: usize = 12_000;
 const MAX_READ_LOCAL: usize = 4_000;
 const MAX_HITS: usize = 8;
+const MAX_PASSAGES: usize = 6;
+const MAX_PIECE: usize = 600;
 
 /// Việc giao diện phải làm sau khi công cụ chạy xong.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -58,8 +60,8 @@ pub fn definitions_with(state: &State, device: &[&str]) -> Vec<(&'static str, &'
     if !state.settings.knowledge_dir.trim().is_empty() {
         tools.push(("search_knowledge", "Tìm trong kho kiến thức Markdown của người dùng (công việc, kỹ thuật). Dùng trước khi trả lời câu hỏi chuyên môn. Dùng vài từ khóa ngắn.",
             object(json!({"query": {"type": "string"}}), json!(["query"]))));
-        tools.push(("read_knowledge", "Đọc một file từ kết quả search_knowledge.",
-            object(json!({"path": {"type": "string"}}), json!(["path"]))));
+        tools.push(("read_knowledge", "Đọc một file từ kết quả search_knowledge. File dài chỉ trả về các đoạn quanh từ khóa trong query; cần phần khác thì đọc lại với từ khóa khác.",
+            object(json!({"path": {"type": "string"}, "query": {"type": "string"}}), json!(["path", "query"]))));
     }
     tools.extend(device_definitions().into_iter().filter(|t| device.contains(&t.0)));
     if state.settings.language == Language::En {
@@ -107,7 +109,7 @@ fn english(name: &str) -> &'static str {
         "open_link" => "Open a website, such as bbc.com or wikipedia.org. The app asks the user first.",
         "start_battle" => "Open the virus battle game. Call it when the user wants to fight or play.",
         "search_knowledge" => "Search the user's Markdown knowledge base (work, technical). Use it before answering specialist questions. Use a few short keywords.",
-        "read_knowledge" => "Read one file found by search_knowledge.",
+        "read_knowledge" => "Read one file found by search_knowledge. A long file returns only the passages around the keywords in query; read again with other keywords for other parts.",
         "open_app" => "Open an app installed on this device by name.",
         "set_alarm" => "Set a ringing alarm in the Clock app for the next time that hour comes. For a reminder with content or a date, use add_task.",
         "set_timer" => "Start a countdown timer in the Clock app.",
@@ -164,7 +166,7 @@ pub fn run(state: &mut State, name: &str, input: &Value) -> Result<Outcome, Stri
         }
         "start_battle" => Ok(Outcome { text: "Đã mở trận chiến.".into(), effect: Some(Effect::Battle) }),
         "search_knowledge" => info(search_knowledge(&knowledge_root(state)?, text("query")?)),
-        "read_knowledge" => info(read_knowledge(&knowledge_root(state)?, text("path")?, if state.settings.provider == Provider::Local { MAX_READ_LOCAL } else { MAX_READ })?),
+        "read_knowledge" => info(read_knowledge(&knowledge_root(state)?, text("path")?, input["query"].as_str().unwrap_or(""), if state.settings.provider == Provider::Local { MAX_READ_LOCAL } else { MAX_READ })?),
         other => Err(format!("Không có kỹ năng '{other}'")),
     }
 }
@@ -198,18 +200,90 @@ fn search_knowledge(root: &Path, query: &str) -> String {
 }
 
 /// Chỉ đọc file .md nằm trong kho, kể cả khi đường dẫn chứa `..` hoặc liên kết.
-fn read_knowledge(root: &Path, relative: &str, limit: usize) -> Result<String, String> {
+fn read_knowledge(root: &Path, relative: &str, query: &str, limit: usize) -> Result<String, String> {
     let path = root.join(relative).canonicalize().map_err(|_| format!("Không có file '{relative}'"))?;
     if !path.starts_with(root) || path.extension().is_none_or(|x| x != "md") {
         return Err("Chỉ được đọc file .md trong kho kiến thức".into());
     }
     let body = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let total = body.chars().count();
-    let mut out: String = body.chars().take(limit).collect();
-    if total > limit {
-        out.push_str(&format!("\n\n[Đã cắt: hiển thị {limit}/{total} ký tự]"));
+    if total <= limit {
+        return Ok(body);
     }
-    Ok(out)
+    let (out, what) = match passages(&body, query, limit) {
+        Some(found) => (found, "các đoạn quanh từ khóa"),
+        None => (body.chars().take(limit).collect(), "phần đầu file"),
+    };
+    Ok(format!("{out}\n\n[Đã cắt: chỉ hiển thị {what}, file dài {total} ký tự]"))
+}
+
+/// Các đoạn khớp từ khóa nhất, kèm tiêu đề mục và phần chung quanh, theo thứ tự trong file.
+/// `None` khi không dòng nào khớp.
+fn passages(body: &str, query: &str, limit: usize) -> Option<String> {
+    let mut words: Vec<String> = query.to_lowercase().split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.chars().count() > 1).map(Into::into).collect();
+    words.sort();
+    words.dedup();
+
+    // Khối YAML đầu file chỉ lặp lại tiêu đề và nhãn.
+    let mut lines: Vec<&str> = body.lines().collect();
+    if lines.first() == Some(&"---") && let Some(end) = lines.iter().skip(1).position(|l| *l == "---") {
+        lines.drain(..end + 2);
+    }
+    // Dòng quá dài (bảng, đoạn văn liền) được chia nhỏ để một dòng không chiếm hết chỗ.
+    let pieces: Vec<String> = lines.iter().flat_map(|line| {
+        let chars: Vec<char> = line.chars().collect();
+        if chars.is_empty() { vec![String::new()] } else { chars.chunks(MAX_PIECE).map(|c| c.iter().collect()).collect() }
+    }).collect();
+    let lower: Vec<String> = pieces.iter().map(|p| p.to_lowercase()).collect();
+    // Từ có ở khắp nơi ("là", "the") gần như không tính điểm; từ hiếm tính nhiều.
+    let weights: Vec<f64> = words.iter()
+        .map(|w| (lower.len() as f64 / lower.iter().filter(|p| p.contains(w)).count().max(1) as f64).ln()).collect();
+    let scores: Vec<f64> = lower.iter()
+        .map(|p| words.iter().zip(&weights).filter(|(w, _)| p.contains(w.as_str())).map(|(_, v)| v).sum()).collect();
+    let mut hits: Vec<usize> = (0..pieces.len()).filter(|&i| scores[i] > 0.0).collect();
+    hits.sort_by(|&a, &b| scores[b].total_cmp(&scores[a]).then(a.cmp(&b)));
+    hits.truncate(MAX_PASSAGES);
+    if hits.is_empty() {
+        return None;
+    }
+
+    let mut kept = vec![false; pieces.len()];
+    let mut left = limit;
+    let mut keep = |i: usize| {
+        // +5: dấu xuống dòng và dấu "[…]" nếu đoạn đứng riêng.
+        let cost = pieces[i].chars().count() + 5;
+        if !kept[i] && cost <= left {
+            kept[i] = true;
+            left -= cost;
+        }
+        kept[i]
+    };
+    for &hit in &hits {
+        if keep(hit) && let Some(title) = (0..hit).rev().find(|&i| pieces[i].starts_with('#')) {
+            keep(title);
+        }
+    }
+    // Mở rộng đều quanh từng đoạn đến khi gặp chỗ không còn vừa.
+    let mut edges: Vec<(usize, isize)> = hits.iter().flat_map(|&h| [(h, 1), (h, -1)]).collect();
+    while !edges.is_empty() {
+        edges.retain_mut(|(at, step)| match at.checked_add_signed(*step).filter(|&i| i < pieces.len()) {
+            Some(next) if keep(next) => { *at = next; true }
+            _ => false,
+        });
+    }
+
+    let mut out = String::new();
+    let mut last = None;
+    for i in (0..pieces.len()).filter(|&i| kept[i]) {
+        if last.map_or(i > 0, |l| l + 1 != i) {
+            out.push_str("[…]\n");
+        }
+        out.push_str(&pieces[i]);
+        out.push('\n');
+        last = Some(i);
+    }
+    Some(out.trim_end().into())
 }
 
 #[cfg(test)]
@@ -254,5 +328,39 @@ mod tests {
         assert!(run(&mut s, "search_knowledge", &json!({"query": "ream"})).unwrap().text.starts_with("ream.md"));
         assert!(run(&mut s, "read_knowledge", &json!({"path": "ream.md"})).unwrap().text.contains("khuấy"));
         assert!(run(&mut s, "read_knowledge", &json!({"path": "../secret.md"})).is_err());
+    }
+
+    #[test]
+    fn long_files_are_read_around_the_keywords() {
+        let filler = "Dòng này là phần chung của tài liệu.\n".repeat(400);
+        let body = format!("# Sổ tay\n{filler}## Khử bọt\nNguyên nhân là seed còn sót.\nTăng nhiệt fining.\n{filler}");
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.md"), &body).unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let read = |query: &str| read_knowledge(&root, "a.md", query, 1_000).unwrap();
+
+        let out = read("nguyên nhân là SEED?");
+        assert!(out.contains("## Khử bọt") && out.contains("seed còn sót") && out.contains("Tăng nhiệt fining"), "{out}");
+        assert!(out.chars().count() < 1_100 && out.contains("quanh từ khóa"));
+        for query in ["", "không-có-từ-này-xyz", "?!"] {
+            assert!(read(query).starts_with("# Sổ tay"), "không khớp thì đọc từ đầu");
+        }
+        std::fs::write(dir.path().join("a.md"), format!("---\ntitle: seed\n---\n{body}")).unwrap();
+        assert!(!read("seed").contains("title:"), "bỏ khối YAML");
+        // Một dòng dài hơn cả giới hạn, từ khóa nằm giữa.
+        std::fs::write(dir.path().join("a.md"), format!("{}đốm đen{}", "ậ ".repeat(5_000), " ậ".repeat(5_000))).unwrap();
+        let out = read("đốm đen");
+        assert!(out.contains("đốm đen") && out.chars().count() < 1_100);
+    }
+
+    /// Cần NAVI_KHO là thư mục Markdown thật; in ra để đọc bằng mắt.
+    #[test]
+    #[ignore]
+    fn live_reads_a_real_vault() {
+        let root = PathBuf::from(std::env::var("NAVI_KHO").unwrap()).canonicalize().unwrap();
+        for (path, query) in [("coating/ch20-black-void-mechanism-analysis.md", "salt crystal cause"), ("coating/ch23-bath-chemistry-tin-drip.md", "tin drip prevention")] {
+            let out = read_knowledge(&root, path, query, MAX_READ_LOCAL).unwrap();
+            println!("=== {query}: {} ký tự\n{out}\n", out.chars().count());
+        }
     }
 }

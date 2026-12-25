@@ -461,6 +461,37 @@ mod tests {
         println!("bị bắt làm lại {again} lần, câu chậm nhất {slowest:.1}s, trung bình {:.1}s", start.elapsed().as_secs_f32() / (RUNS * SCRIPT.len()) as f32);
     }
 
+    /// Cần NAVI_KHO là thư mục Markdown thật có chương coating; in ra để đọc bằng mắt.
+    #[test]
+    #[ignore = "cần máy chủ local và Qwen3 8B"]
+    fn live_local_uses_the_vault() {
+        let mut state = State::default();
+        state.settings.provider = Provider::Local;
+        state.settings.local_model = "unsloth/qwen3-8b".into();
+        state.settings.knowledge_dir = std::env::var("NAVI_KHO").unwrap();
+        let base = state.settings.local_url.clone();
+        let http = reqwest::Client::new();
+        for line in ["Tra kho kiến thức: nguyên nhân gây salt crystal void ở run 1501 là gì?", "Tra kho kiến thức: tin drip trên kính coating do đâu mà có?"] {
+            let mut talk = Talk::new(&state, crate::agent::system_prompt(&state));
+            talk.push_user(format!("[Thứ Sáu, 2026-12-25 10:30] {line}"));
+            let start = std::time::Instant::now();
+            let mut steps = 0;
+            tauri::async_runtime::block_on(async {
+                loop {
+                    steps += 1;
+                    assert!(steps < 8, "lặp công cụ");
+                    let reply = talk.step(&http, &base, "", |_| {}).await.unwrap();
+                    if reply.again { continue; }
+                    if reply.calls.is_empty() { println!("=> {} ({:.0}s)\n", reply.text, start.elapsed().as_secs_f32()); break; }
+                    for call in reply.calls {
+                        println!("{} {}", call.name, call.arguments);
+                        talk.push_result(&call.id, tools::run(&mut state, &call.name, &serde_json::from_str(&call.arguments).unwrap()).map(|o| o.text));
+                    }
+                }
+            });
+        }
+    }
+
     #[test]
     fn web_search_only_for_paid_models() {
         let mut state = State::default();
