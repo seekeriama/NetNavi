@@ -1,7 +1,9 @@
 # NetNavi
 
+Tiếng Việt | [English](README.en.md)
+
 Một navi sống trong thiết bị: nhân vật chiến binh 3D (phối màu xanh, trắng, vàng), trò chuyện tiếng Việt, nhận nhiệm vụ, có trí nhớ, và đấu virus.
-Lõi viết bằng Rust (Tauri 2), giao diện bằng Three.js. Cùng mã nguồn dùng cho Windows và (giai đoạn sau) Android.
+Lõi viết bằng Rust (Tauri 2), giao diện bằng Three.js. Cùng mã nguồn dùng cho Windows và Android.
 
 ## Chạy trên Windows
 
@@ -66,8 +68,8 @@ Ai nói "OK Navi" gần micro cũng gọi được, vì app chưa phân biệt g
 Cửa sổ navi nhỏ và bong bóng chỉ nhận chữ để hiện và báo nút bấm; lõi Rust từ chối mọi lệnh khác từ hai cửa sổ này. WebView không
 tra được tên miền nào ngoài máy, mọi kết nối AI đi qua lõi Rust.
 
-Giọng đọc: `vi_VN-vais1000-medium` của Piper, dữ liệu VAIS-1000 (CC BY 4.0). Phần phiên âm espeak-ng theo giấy phép GPL-3.0, cần lưu ý
-nếu sau này phát hành app cho người khác.
+Giọng đọc: `vi_VN-vais1000-medium` của Piper, dữ liệu VAIS-1000 (CC BY 4.0). Xem lưu ý trong [THIRD_PARTY.md](THIRD_PARTY.md)
+trước khi dùng giọng này cho mục đích thương mại.
 
 ## Điều khiển máy tính
 

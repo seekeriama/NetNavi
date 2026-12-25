@@ -1,5 +1,7 @@
 # Thành phần của bên thứ ba
 
+Tiếng Việt | [English](THIRD_PARTY.en.md)
+
 NetNavi theo GPL-3.0-or-later (xem [LICENSE](LICENSE)). Các thành phần dưới đây giữ giấy phép riêng của chúng.
 Thông tin tra tại trang của từng dự án ngày 25/12/2026. Đây không phải tư vấn pháp lý.
 
