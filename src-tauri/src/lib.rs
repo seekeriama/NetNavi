@@ -7,6 +7,7 @@ mod local_server;
 #[cfg(windows)]
 mod pc;
 mod phone;
+mod pocket;
 mod quick;
 #[cfg(target_os = "android")]
 mod reminders;
@@ -31,7 +32,7 @@ use tauri_plugin_opener::OpenerExt;
 use tokio::sync::oneshot;
 
 use local_server::LocalServer;
-use store::{Provider, Settings, State, Store};
+use store::{Pocket, Provider, Settings, State, Store};
 
 const MODELS: [&str; 3] = ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"];
 
@@ -92,8 +93,13 @@ fn brain(http: &reqwest::Client, settings: &Settings) -> Option<agent::Brain> {
 impl App {
     fn change<T>(&self, app: &AppHandle, edit: impl FnOnce(&mut State) -> Result<T, String>) -> Result<T, String> {
         let mut store = self.store.lock().unwrap();
+        let before = store.state.clone();
         let out = edit(&mut store.state)?;
-        store.save().map_err(|e| format!("Không lưu được dữ liệu: {e}"))?;
+        if let Err(e) = store.save() {
+            // Báo lỗi thì phải coi như chưa làm, kẻo làm lại thành hai lần.
+            store.state = before;
+            return Err(format!("Không lưu được dữ liệu: {e}"));
+        }
         #[cfg(target_os = "android")]
         reminders::sync(app, &store.state);
         drop(store);
@@ -172,6 +178,10 @@ async fn converse(handle: &AppHandle, message: &str) -> Result<String, String> {
     if let Some(reply) = do_quickly(handle, &settings, message).await? {
         return Ok(reply);
     }
+    if let Some(reply) = do_in_pocket(handle, &settings, message, false).await? {
+        warm_up(handle);
+        return Ok(reply);
+    }
     if settings.provider == Provider::OpenRouter && settings.openrouter_model.is_empty() {
         return Err("Chọn một model OpenRouter trong Cài đặt trước nhé.".into());
     }
@@ -187,12 +197,24 @@ async fn converse(handle: &AppHandle, message: &str) -> Result<String, String> {
         app.server.ensure(&app.http, &settings.local_url, &settings.server_script, loading).await?;
         chat::wake_local(&app.http, &settings.local_url, &settings.local_model, loading).await?;
     }
-    let reply = agent::send(handle, &brain, &mut session, message).await?;
+    let reply = match agent::send(handle, &brain, &mut session, message).await {
+        Ok(reply) => reply,
+        // Tưởng có mạng mà gọi không được, và chưa làm gì: AI trên máy đỡ thay.
+        Err(e) if !agent::acted() && (e.starts_with("Không kết nối được") || e.starts_with("Mất kết nối")) => {
+            drop(session);
+            return match do_in_pocket(handle, &settings, message, true).await {
+                Ok(Some(reply)) => { warm_up(handle); Ok(reply) }
+                _ => Err(e),
+            };
+        }
+        Err(e) => return Err(e),
+    };
     app.change(handle, |state| {
         state.log("user", message);
         state.log("navi", agent::strip_tag(&reply));
         Ok(())
     })?;
+    warm_up(handle);
     Ok(reply)
 }
 
@@ -203,16 +225,102 @@ async fn do_quickly(handle: &AppHandle, settings: &Settings, message: &str) -> R
     let mut session = app.session.try_lock().map_err(|_| "Tôi đang xử lý việc trước đó.")?;
     let _ = handle.emit("navi-using", serde_json::json!({"name": command.skill()}));
     let Ok(reply) = command.run(settings.language).await else { return Ok(None) };
+    keep_talk(handle, &mut session, message, reply).map(Some)
+}
+
+/// Giao cho AI trên điện thoại. `None` nghĩa là quá sức hoặc không chắc, nên nhờ AI trên mạng.
+/// `offline`: vừa gọi AI trên mạng không được, nên phải tự lo.
+async fn do_in_pocket(handle: &AppHandle, settings: &Settings, message: &str, offline: bool) -> Result<Option<String>, String> {
+    if settings.pocket == Pocket::Off || !cfg!(target_os = "android") {
+        return Ok(None);
+    }
+    let app = handle.state::<App>();
+    let status = pocket::status().await?;
+    let ready = status.status == "ready";
+    let alone = settings.pocket == Pocket::Only || (ready && (offline || !status.online || brain(&app.http, settings).is_none()));
+    if !ready {
+        return if alone { Err("Model trên máy chưa tải xong. Xem trong Cài đặt nhé.".into()) } else { Ok(None) };
+    }
+    if alone && message.chars().count() > pocket::MAX_ALONE {
+        return Err("Câu này dài quá sức AI trên máy. Cậu chia nhỏ ra giúp tôi nhé.".into());
+    }
+    let mut session = app.session.try_lock().map_err(|_| "Tôi đang xử lý việc trước đó.")?;
+    let before = app.store.lock().unwrap().state.clone();
+    // Người dùng đang trả lời câu hỏi của AI trên mạng thì để nó làm tiếp.
+    let answering = session.as_ref().is_some_and(|s| s.spoke_last()) && before.chat.last().is_some_and(|l| l.text.trim_end().ends_with('?'));
+    if !alone && (answering || pocket::too_hard(message, &settings.navi_name)) {
+        return Ok(None);
+    }
+    if !status.loaded {
+        let _ = handle.emit("navi-using", serde_json::json!({"name": "load_model"}));
+    }
+    if alone && pocket::knowledge(message, &settings.navi_name) {
+        let reply = if pocket::needs_news(message, &settings.navi_name) {
+            pocket::news_reply(&before)
+        } else {
+            let answer = pocket::think(pocket::answer_prompt(&before), serde_json::json!([]), pocket::stamp(message), false, pocket::LONG, status.loaded).await?;
+            pocket::answered(&answer).ok_or("AI trên máy chưa trả lời được câu này. Cậu hỏi lại cách khác nhé.")?
+        };
+        return keep_talk(handle, &mut session, message, reply).map(Some);
+    }
+    let quiet = !alone && pocket::wants_facts(message, &settings.navi_name);
+    let answer = match pocket::think(pocket::prompt(&before), pocket::declarations(&before), pocket::stamp(message), quiet, pocket::SHORT, status.loaded).await {
+        Ok(answer) => answer,
+        Err(e) if alone => return Err(e),
+        Err(e) => {
+            eprintln!("AI trên máy không trả lời: {e}");
+            return Ok(None);
+        }
+    };
+    let reply = match pocket::plan(answer, message, &before, alone) {
+        pocket::Plan::Pass => return Ok(None),
+        pocket::Plan::Say(text) => text,
+        pocket::Plan::Do(calls) => {
+            let mut said = Vec::new();
+            let mut failed = false;
+            for (name, input) in calls {
+                match agent::run_tool(handle, &name, &input).await {
+                    Ok(done) => said.push(pocket::report(&name, &input, &done, &app.store.lock().unwrap().state)),
+                    // Chưa làm gì thì nhờ AI trên mạng được; làm dở rồi thì không, kẻo lặp lại việc đã xong.
+                    Err(_) if said.is_empty() && !alone && name != "open_link" => return Ok(None),
+                    Err(e) => {
+                        failed = true;
+                        said.push(if settings.language == store::Language::En { format!("That part didn't work: {e}") } else { format!("Việc này chưa được: {e}") });
+                        break;
+                    }
+                }
+            }
+            format!("[{}] {}", if failed { "sad" } else { "happy" }, said.join(" "))
+        }
+    };
+    keep_talk(handle, &mut session, message, reply).map(Some)
+}
+
+/// Ghi lại một lượt mà AI trên mạng không tham gia.
+fn keep_talk(handle: &AppHandle, session: &mut Option<agent::Session>, message: &str, reply: String) -> Result<String, String> {
     let said = agent::strip_tag(&reply);
     if let Some(session) = session.as_mut() {
         session.missed(message, said);
     }
-    app.change(handle, |state| {
+    handle.state::<App>().change(handle, |state| {
         state.log("user", message);
         state.log("navi", said);
         Ok(())
     })?;
-    Ok(Some(reply))
+    Ok(reply)
+}
+
+/// Mở sẵn hội thoại kế tiếp của AI trên máy, nếu model đang nằm trong RAM.
+fn warm_up(handle: &AppHandle) {
+    let handle = handle.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = handle.state::<App>().store.lock().unwrap().state.clone();
+        if state.settings.pocket != Pocket::Off
+            && let Err(e) = pocket::prepare(pocket::prompt(&state), pocket::declarations(&state)).await
+        {
+            eprintln!("Chưa mở sẵn được hội thoại trên máy: {e}");
+        }
+    });
 }
 
 #[tauri::command]
@@ -358,7 +466,7 @@ fn watch_tasks(handle: AppHandle) {
 pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(keys::plugin()).plugin(voice::plugin()).plugin(floating::plugin()).plugin(phone::plugin());
+    let builder = builder.plugin(keys::plugin()).plugin(voice::plugin()).plugin(floating::plugin()).plugin(phone::plugin()).plugin(pocket::plugin());
     // Mở app lần nữa thì hiện cửa sổ đang có, để không có hai navi cùng nghe micro. Phải là plugin đầu tiên.
     #[cfg(windows)]
     let builder = builder
@@ -369,6 +477,7 @@ pub fn run() {
         snapshot, send, approve, save_settings, save_key, list_models, add_task, complete_task, forget, battle_won, clear_chat,
         voice::voice_ready, voice::voice_speak, voice::voice_hush, voice::voice_listen, voice::voice_stop,
         floating::float_permission, floating::float_set,
+        pocket::pocket_state, pocket::pocket_download, pocket::pocket_remove,
         wake::wake_state, wake::wake_listen, wake::wake_stop, wake::wake_mute, wake::wake_mics,
         tray::window_shown, tray::autostart, tray::set_autostart,
         desk::desk_near, desk::desk_tap, desk::desk_press, desk::desk_menu, desk::desk_grab, desk::desk_drag, desk::desk_drop, desk::desk_bubble

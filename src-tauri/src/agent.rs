@@ -7,6 +7,8 @@ use anthropic::{
         BetaStopReason, BetaTool, BetaToolInputSchema, BetaWebSearchTool20260318, MessageCreateParams,
     },
 };
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use chrono::{Datelike, Local};
 use serde::Serialize;
 use serde_json::Value;
@@ -33,6 +35,11 @@ pub struct Session {
 }
 
 impl Session {
+    /// Lượt gần nhất là của AI này, không phải do app tự làm.
+    pub fn spoke_last(&self) -> bool {
+        self.turns > 0 && self.aside.is_empty()
+    }
+
     pub fn missed(&mut self, user: &str, navi: &str) {
         self.aside.push(format!("[Done by the app without you] User: {user} / You: {navi}\n"));
         if self.aside.len() > 5 {
@@ -72,7 +79,8 @@ pub fn system_prompt(state: &State) -> String {
         }
     }
     let keep = if s.provider == Provider::Local { LOCAL_RECENT_LINES } else { RECENT_LINES };
-    let recent = &state.chat[state.chat.len().saturating_sub(keep)..];
+    let open: Vec<_> = state.chat.iter().filter(|l| !l.private).collect();
+    let recent = &open[open.len().saturating_sub(keep)..];
     if !recent.is_empty() {
         prompt.push_str(if english { "\n\nEnd of the previous conversation:" } else { "\n\nTrích cuộc trò chuyện trước đó:" });
         for line in recent {
@@ -183,7 +191,16 @@ fn explain(error: &CallError) -> String {
     }
 }
 
+/// Lượt đang chạy đã dùng kỹ năng nào chưa. Làm rồi thì không được giao lại cả câu cho AI khác, kẻo làm hai lần.
+/// Mỗi lúc chỉ có một lượt, vì ai gọi cũng đang giữ khóa `session`.
+static ACTED: AtomicBool = AtomicBool::new(false);
+
+pub fn acted() -> bool {
+    ACTED.load(Ordering::Relaxed)
+}
+
 pub async fn send(app: &AppHandle, brain: &Brain, slot: &mut Option<Session>, message: &str) -> Result<String, String> {
+    ACTED.store(false, Ordering::Relaxed);
     let shared = app.state::<App>();
     if slot.as_ref().is_none_or(|s| s.turns >= s.max_turns) {
         let store = shared.store.lock().unwrap();
@@ -219,7 +236,8 @@ pub async fn send(app: &AppHandle, brain: &Brain, slot: &mut Option<Session>, me
     Ok(text)
 }
 
-async fn run_tool(app: &AppHandle, name: &str, input: &Value) -> Result<String, String> {
+pub async fn run_tool(app: &AppHandle, name: &str, input: &Value) -> Result<String, String> {
+    ACTED.store(true, Ordering::Relaxed);
     let shared = app.state::<App>();
     let _ = app.emit("navi-using", Using { name });
     if name == "open_link" {

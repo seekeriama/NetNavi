@@ -28,3 +28,7 @@
 -keep class vn.personal.netnavi.FloatArgs { *; }
 -keep class vn.personal.netnavi.LineArgs { *; }
 -keep class vn.personal.netnavi.PhonePlugin { *; }
+-keep class vn.personal.netnavi.PocketPlugin { *; }
+-keep class vn.personal.netnavi.ThinkArgs { *; }
+# Mã C++ của LiteRT-LM gọi ngược vào các lớp này, thư viện không kèm quy tắc giữ lại.
+-keep class com.google.ai.edge.litertlm.** { *; }

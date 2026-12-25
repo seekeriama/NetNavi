@@ -80,7 +80,23 @@ Cắm điện thoại (đã bật Gỡ lỗi USB) rồi chạy `.\android.ps1` �
 - `VoicePlugin.kt`, `src-tauri/src/voice.rs`: nghe và nói bằng dịch vụ giọng nói của điện thoại.
 - `FloatService.kt`, `FloatPlugin.kt`, `src-tauri/src/floating.rs`: navi nổi trên ứng dụng khác, dùng ảnh chụp sẵn từ `Stage.portraits()` cho nhẹ pin.
 - `PhonePlugin.kt`, `src-tauri/src/phone.rs`: mở ứng dụng, báo thức, đèn pin, âm lượng, nhạc, bản đồ. Gọi và nhắn tin chỉ soạn sẵn.
-- Chưa có trên điện thoại: model chạy trên máy, kho kiến thức.
+- `src-tauri/src/quick.rs`: lệnh thường ngày làm ngay, không cần AI.
+- `PocketPlugin.kt`, `src-tauri/src/pocket.rs`: AI chạy ngay trên điện thoại.
+- Chưa có trên điện thoại: kho kiến thức.
+
+### AI ngay trên điện thoại
+
+Tắt sẵn. Trong **Cài đặt**, bấm **Tải model** (Gemma 4 E2B, 2,5 GB, Apache 2.0, chỉ tải qua Wi-Fi, có kiểm mã SHA-256) rồi chọn cách dùng:
+
+- **Thử trên máy trước**: lệnh nói tự nhiên và trò chuyện ngắn làm trên máy; câu hỏi kiến thức, câu dài, câu ghép và lệnh không chắc thì gửi tới AI trên mạng.
+- **Chỉ dùng AI trên máy**: tin nhắn không bao giờ gửi tới AI trên mạng, kể cả sau khi đổi lại cách dùng khác. Điều đã ghi nhớ và nhiệm vụ đã lưu thì vẫn dùng chung. Câu hỏi kiến thức được trả lời ngắn từ những gì model tự biết, có thể sai; tiếng Anh tốt hơn tiếng Việt rõ rệt.
+- Khi mất mạng, cách **Thử trên máy trước** cũng tự làm như vậy. Thời tiết, tin tức và giá cả thì navi nói thẳng là cần mạng.
+
+Model nhỏ chỉ chọn lệnh. `pocket.rs` kiểm lại từng lệnh trước khi chạy (số điện thoại và địa chỉ web phải có trong câu của người dùng, giờ phải rõ sáng hay chiều…)
+và tự soạn câu báo kết quả, nên navi không nói đã làm khi chưa làm.
+
+Đo trên Galaxy A56: khoảng 2 GB RAM, nạp 6 giây (lần đầu 35 giây), mỗi câu 1 đến 4 giây. Model tự rời RAM sau 3 phút rảnh, hoặc khi máy thiếu RAM.
+Chỉ chạy bằng GPU. Phải tắt giải mã suy đoán (speculative decoding), nếu không GPU Xclipse treo khi nạp. LiteRT-LM cần Kotlin 2.3 trở lên.
 
 `android.ps1` build bản release và ký bằng khóa riêng trong `%USERPROFILE%\.netnavi` (tự tạo lần đầu, nằm ngoài dự án). Mất khóa này thì
 không cập nhật đè được nữa, phải gỡ app và mất dữ liệu. Mật khẩu trong `release.pass` chỉ mở được bằng đúng tài khoản Windows đã tạo.

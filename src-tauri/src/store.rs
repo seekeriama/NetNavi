@@ -33,6 +33,16 @@ pub enum Language {
     En,
 }
 
+/// AI chạy trên điện thoại: tắt, thử trước rồi mới nhờ mạng, hoặc chỉ dùng nó.
+#[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Pocket {
+    #[default]
+    Off,
+    First,
+    Only,
+}
+
 /// Độ nhạy khi chờ "OK Navi": càng nhạy càng dễ gọi nhưng cũng dễ nhầm.
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -67,6 +77,7 @@ pub struct Settings {
     /// Mã micro đã chọn. Rỗng = micro mặc định của Windows.
     pub mic: String,
     pub sensitivity: Sensitivity,
+    pub pocket: Pocket,
 }
 
 impl Default for Settings {
@@ -85,6 +96,7 @@ impl Default for Settings {
             wake: false,
             mic: String::new(),
             sensitivity: Sensitivity::default(),
+            pocket: Pocket::default(),
         }
     }
 }
@@ -113,6 +125,9 @@ pub struct ChatLine {
     /// "user" hoặc "navi".
     pub who: String,
     pub text: String,
+    /// Nói lúc chỉ dùng AI trên máy: không đưa vào lời dặn của AI trên mạng.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub private: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -218,7 +233,7 @@ impl State {
     }
 
     pub fn log(&mut self, who: &str, text: &str) {
-        self.chat.push(ChatLine { who: who.into(), text: text.into() });
+        self.chat.push(ChatLine { who: who.into(), text: text.into(), private: self.settings.pocket == Pocket::Only });
         let extra = self.chat.len().saturating_sub(CHAT_LOG_LIMIT);
         self.chat.drain(..extra);
     }

@@ -35,6 +35,11 @@ fn info(text: String) -> Result<Outcome, String> {
 
 /// (tên, mô tả, JSON schema). `open_link` do agent xử lý vì cần người dùng đồng ý.
 pub fn definitions(state: &State) -> Vec<(&'static str, &'static str, Value)> {
+    definitions_with(state, phone::NAMES)
+}
+
+/// `device`: tên những kỹ năng điều khiển thiết bị được dùng.
+pub fn definitions_with(state: &State, device: &[&str]) -> Vec<(&'static str, &'static str, Value)> {
     let object = |props: Value, required: Value| json!({"type": "object", "properties": props, "required": required, "additionalProperties": false});
     let id = json!({"type": "integer", "description": "Mã số"});
     let mut tools = vec![
@@ -56,7 +61,7 @@ pub fn definitions(state: &State) -> Vec<(&'static str, &'static str, Value)> {
         tools.push(("read_knowledge", "Đọc một file từ kết quả search_knowledge.",
             object(json!({"path": {"type": "string"}}), json!(["path"]))));
     }
-    tools.extend(device_definitions().into_iter().filter(|t| phone::NAMES.contains(&t.0)));
+    tools.extend(device_definitions().into_iter().filter(|t| device.contains(&t.0)));
     if state.settings.language == Language::En {
         for tool in &mut tools {
             tool.1 = english(tool.0);

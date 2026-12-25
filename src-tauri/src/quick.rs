@@ -22,7 +22,7 @@ pub enum Command {
 }
 
 /// Chữ thường, bỏ dấu câu, bỏ lời gọi tên và từ lịch sự ở hai đầu.
-fn words(text: &str, navi: &str) -> Vec<String> {
+pub fn words(text: &str, navi: &str) -> Vec<String> {
     let clean: String = text.to_lowercase().replace("a.m", "am").replace("p.m", "pm").replace("what's", "what is").replace('%', " percent ")
         .chars().map(|c| if c.is_alphanumeric() || c == ':' { c } else { ' ' }).collect();
     let mut words: Vec<String> = clean.split_whitespace().map(Into::into).collect();
@@ -101,7 +101,7 @@ fn volume(line: &str) -> Option<Command> {
 }
 
 /// Số viết bằng chữ số, hoặc chữ tiếng Anh dưới một trăm. Bộ nhận giọng tiếng Việt vốn trả về chữ số.
-fn number(text: &str) -> Option<u64> {
+pub fn number(text: &str) -> Option<u64> {
     const SMALL: [&str; 20] = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
     const TENS: [&str; 8] = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
     if text.chars().all(|c| c.is_ascii_digit()) {
@@ -229,6 +229,22 @@ fn open(line: &str) -> Option<Command> {
 }
 
 impl Command {
+    /// Lệnh do AI trên máy chọn, để dùng chung câu báo kết quả.
+    pub fn from_call(name: &str, input: &Value) -> Option<Self> {
+        Some(match name {
+            "flashlight" => Self::Flashlight(input["on"].as_bool()?),
+            "set_volume" => Self::Volume(input["percent"].as_i64()?),
+            "media" => Self::Media(["play", "pause", "next", "previous"].into_iter().find(|a| input["action"] == *a)?),
+            "set_timer" => Self::Timer(input["seconds"].as_u64()?),
+            "set_alarm" => {
+                let (hour, minute) = input["time"].as_str()?.split_once(':')?;
+                Self::Alarm(hour.parse().ok()?, minute.parse().ok()?)
+            }
+            "open_app" => Self::OpenApp(input["name"].as_str()?.into()),
+            _ => return None,
+        })
+    }
+
     fn call(&self) -> (&'static str, Value) {
         match self {
             Self::Flashlight(on) => ("flashlight", json!({"on": on})),
@@ -255,13 +271,13 @@ impl Command {
             let now = *percents(&done).last().ok_or("Không đọc được âm lượng")?;
             done = phone::run("set_volume", &json!({"percent": (now + step).clamp(0, 100)})).await?;
         }
-        Ok(self.say(&done, language == Language::En))
+        Ok(format!("[happy] {}", self.line(&done, language == Language::En)))
     }
 
     /// `done` là câu báo kết quả của `PhonePlugin.kt` hoặc `pc.rs`.
-    fn say(&self, done: &str, english: bool) -> String {
+    pub fn line(&self, done: &str, english: bool) -> String {
         let pick = |vi: String, en: String| if english { en } else { vi };
-        let line = match self {
+        match self {
             Self::Flashlight(true) => pick("Đèn pin bật rồi!".into(), "Flashlight's on!".into()),
             Self::Flashlight(false) => pick("Đèn pin tắt rồi!".into(), "Flashlight's off!".into()),
             Self::Volume(_) | Self::VolumeBy(_) | Self::Unmute => {
@@ -284,12 +300,11 @@ impl Command {
                 let charging = done.contains("đang sạc");
                 pick(format!("Pin còn {level}%{}.", if charging { ", đang sạc" } else { "" }), format!("Battery's at {level}%{}.", if charging { " and charging" } else { "" }))
             }
-        };
-        format!("[happy] {line}")
+        }
     }
 }
 
-fn percents(text: &str) -> Vec<i64> {
+pub fn percents(text: &str) -> Vec<i64> {
     text.split('%').filter_map(|part| part.rsplit(' ').next()?.parse().ok()).collect()
 }
 
@@ -341,12 +356,12 @@ mod tests {
 
     #[test]
     fn reports_what_the_phone_said() {
-        assert_eq!(Command::Battery.say("Máy không có pin. Âm lượng máy tính 46%.", false), "[happy] Máy này không dùng pin.");
+        assert_eq!(Command::Battery.line("Máy không có pin. Âm lượng máy tính 46%.", false), "Máy này không dùng pin.");
         assert_eq!(percents("Máy không có pin. Âm lượng máy tính 46%.").last(), Some(&46));
-        assert_eq!(Command::Battery.say("Pin 80%, đang sạc. Âm lượng nhạc và video 46%.", true), "[happy] Battery's at 80% and charging.");
+        assert_eq!(Command::Battery.line("Pin 80%, đang sạc. Âm lượng nhạc và video 46%.", true), "Battery's at 80% and charging.");
         assert_eq!(percents("Pin 80%, không sạc. Âm lượng nhạc và video 46%.").last(), Some(&46));
-        assert_eq!(Command::Volume(50).say("Âm lượng nhạc và video đang ở 53%.", false), "[happy] Âm lượng đang ở 53%!");
-        assert_eq!(Command::OpenApp("youtube".into()).say("Đã mở YouTube.", true), "[happy] Opening YouTube!");
-        assert_eq!(Command::Timer(5401).say("", true), "[happy] Sent a timer for 1 hour 30 minutes 1 second to your Clock!");
+        assert_eq!(Command::Volume(50).line("Âm lượng nhạc và video đang ở 53%.", false), "Âm lượng đang ở 53%!");
+        assert_eq!(Command::OpenApp("youtube".into()).line("Đã mở YouTube.", true), "Opening YouTube!");
+        assert_eq!(Command::Timer(5401).line("", true), "Sent a timer for 1 hour 30 minutes 1 second to your Clock!");
     }
 }

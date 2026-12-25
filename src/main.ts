@@ -2,7 +2,7 @@ import '@fontsource/be-vietnam-pro/400.css';
 import '@fontsource/be-vietnam-pro/600.css';
 import '@fontsource/be-vietnam-pro/700.css';
 import './style.css';
-import { call, on, phone, preview, tell, type Desk, type Model, type Provider, type Settings, type Snapshot, type Task } from './api';
+import { call, on, phone, preview, tell, type Desk, type Model, type PocketState, type Provider, type Settings, type Snapshot, type Task } from './api';
 import { Battle, CHIPS, GAUGE, PERKS, STAGES, type BattleEvent, type ChipId } from './battle';
 import { LEVEL, duck, music, musicOn, setMusicOn, step, stepLength } from './music';
 import { clearLook, saveLook, savedLook } from './looks';
@@ -277,6 +277,7 @@ async function syncFloat(redraw = true) {
 }
 if (phone) {
   $('float-row').hidden = false;
+  $('pocket-box').hidden = false;
   field('float').addEventListener('change', async () => {
     if (!field('float').checked) return;
     // Trang cấp quyền của hệ thống tự mở nếu chưa có quyền.
@@ -405,6 +406,43 @@ async function showWake() {
   list.append(...mics.map((m) => new Option(m.name, m.id, false, m.id === mic)));
 }
 
+// AI ngay trên điện thoại
+let pocket: PocketState['status'] = 'none';
+let pocketTimer: ReturnType<typeof setTimeout> | undefined;
+async function showPocket() {
+  clearTimeout(pocketTimer);
+  if (!phone) return;
+  const button = $<HTMLButtonElement>('pocket-model');
+  try {
+    const now = await call<PocketState>('pocket_state');
+    pocket = now.status;
+    const gb = (n: number) => (n / 1e9).toFixed(1).replace('.', ',');
+    $('pocket-state').textContent = now.problem || {
+      none: `Chưa có model. Tải ${gb(now.total)} GB từ Hugging Face, chỉ qua Wi-Fi.`,
+      waiting: `Đã tải ${gb(now.done)} / ${gb(now.total)} GB. ${now.hot ? 'Điện thoại đang nóng, máy sẽ tự tải tiếp khi nguội.' : 'Đang chờ Wi-Fi hoặc chờ máy bắt đầu tải.'}`,
+      downloading: `Đã tải ${gb(now.done)} / ${gb(now.total)} GB. Cậu có thể đóng app, máy vẫn tải tiếp.`,
+      checking: 'Đang kiểm tra model…',
+      ready: 'Model đã sẵn sàng.',
+    }[now.status];
+    button.textContent = { none: 'Tải model', waiting: 'Hủy tải', downloading: 'Hủy tải', checking: 'Đang kiểm tra', ready: 'Xóa model khỏi máy' }[now.status];
+    button.disabled = now.status === 'checking';
+    $('pocket-progress').hidden = now.status !== 'downloading' && now.status !== 'waiting';
+    Object.assign($<HTMLProgressElement>('pocket-progress'), { max: now.total, value: now.done });
+  } catch (error) { $('pocket-state').textContent = String(error); }
+  if ($<HTMLDialogElement>('settings').open && pocket !== 'none' && pocket !== 'ready') pocketTimer = setTimeout(() => void showPocket(), 1500);
+}
+$('pocket-model').addEventListener('click', async () => {
+  const button = $<HTMLButtonElement>('pocket-model');
+  // Bấm hai lần mới xóa, vì tải lại rất lâu.
+  if (pocket === 'ready' && button.textContent !== 'Bấm lần nữa để xóa') { button.textContent = 'Bấm lần nữa để xóa'; return; }
+  button.disabled = true;
+  try {
+    await call(pocket === 'none' ? 'pocket_download' : 'pocket_remove');
+    await showPocket();
+  } catch (error) { $('pocket-state').textContent = String(error); }
+  button.disabled = false;
+});
+
 function openSettings() {
   picked = snap.settings.openrouter_model;
   for (const name of ['provider', 'navi_name', 'user_name', 'model', 'local_url', 'server_script', 'language', 'knowledge_dir'] as const) field(name).value = snap.settings[name];
@@ -412,11 +450,13 @@ function openSettings() {
   field('voice').checked = localStorage.getItem('voice') === 'on';
   field('remind').checked = localStorage.getItem('remind') !== 'off';
   field('float').checked = floating();
+  field('pocket').value = snap.settings.pocket;
   if (!phone) void showWake();
   void showProvider();
   $('voice-state').textContent = hasVoice() ? '' : phone ? 'Điện thoại chưa có giọng đọc cho ngôn ngữ này. Thêm trong Cài đặt của máy, tìm “Chuyển văn bản sang lời nói”.' : 'Chưa có giọng đọc. Chạy models.ps1 trong thư mục dự án để tải giọng tiếng Việt.';
   $('settings-error').textContent = '';
   $<HTMLDialogElement>('settings').showModal();
+  void showPocket();
 }
 
 field('provider').addEventListener('change', () => { field('key').value = ''; void showProvider(); });
@@ -430,7 +470,8 @@ form.addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
     const values = Object.fromEntries(['provider', 'navi_name', 'user_name', 'model', 'local_url', 'server_script', 'language', 'knowledge_dir'].map((n) => [n, field(n).value.trim()]));
-    const settings = { ...values, openrouter_model: picked, local_model: $<HTMLSelectElement>('local-list').value || snap.settings.local_model, wake: field('wake').checked, mic: field('mic').value, sensitivity: field('sensitivity').value } as unknown as Settings;
+    const settings = { ...values, openrouter_model: picked, local_model: $<HTMLSelectElement>('local-list').value || snap.settings.local_model, wake: field('wake').checked, mic: field('mic').value, sensitivity: field('sensitivity').value, pocket: field('pocket').value } as unknown as Settings;
+    if (phone && settings.pocket !== 'off' && pocket !== 'ready') throw new Error('Tải model xong rồi hãy bật AI trên điện thoại nhé.');
     await call('save_settings', { settings });
     if (!phone && !preview) await call('set_autostart', { on: field('autostart').checked });
     if (settings.provider !== 'local' && field('key').value) await call('save_key', { provider: settings.provider, key: field('key').value });
@@ -691,5 +732,5 @@ ready = true;
 const deafness = desktop ? await call<string>('wake_state') : '';
 if (preview) say('Đây là bản xem trước giao diện, tôi chưa có bộ não. Cậu vẫn đấu với virus được.');
 else if (deafness.startsWith('error:')) say(deafness.slice(6), 'sad', true);
-else if (snap.settings.provider !== 'local' && !snap.has_key[snap.settings.provider]) say(`Tôi là ${snap.settings.navi_name}. Mở Cài đặt, thêm API key${phone ? '' : ' hoặc chọn model trên máy'} để đánh thức tôi nhé.`);
+else if (snap.settings.pocket !== 'only' && snap.settings.provider !== 'local' && !snap.has_key[snap.settings.provider]) say(`Tôi là ${snap.settings.navi_name}. Mở Cài đặt, thêm API key${phone ? '' : ' hoặc chọn model trên máy'} để đánh thức tôi nhé.`);
 else say(snap.settings.user_name ? tr(`${snap.settings.user_name}, tôi sẵn sàng rồi.`, `${snap.settings.user_name}, I'm ready.`) : tr('Tôi sẵn sàng rồi! Cậu tên gì?', "I'm fired up and ready! What's your name?"), 'happy');

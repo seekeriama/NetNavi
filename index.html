@@ -127,6 +127,20 @@
         <button type="button" id="local-refresh">Tìm model</button>
         <p class="hint" id="local-state"></p>
       </div>
+      <fieldset id="pocket-box" hidden>
+        <legend>AI ngay trên điện thoại</legend>
+        <label>Cách dùng
+          <select name="pocket">
+            <option value="off">Tắt</option>
+            <option value="first">Thử trên máy trước, việc khó nhờ AI trên mạng</option>
+            <option value="only">Chỉ dùng AI trên máy</option>
+          </select>
+        </label>
+        <p class="hint">Gemma 4 E2B hiểu lệnh nói tự nhiên và trò chuyện ngắn, không cần mạng. Lúc mất mạng nó tự trả lời câu hỏi, ngắn và đôi khi sai; hỏi tiếng Anh thì đúng hơn. Nó chiếm khoảng 2 GB RAM khi chạy và tự nghỉ sau 3 phút. Câu đầu tiên chờ khoảng 10 giây, riêng lần đầu sau khi tải khoảng 40 giây.</p>
+        <progress id="pocket-progress" aria-label="Tải model" hidden></progress>
+        <p class="hint" id="pocket-state" role="status"></p>
+        <button type="button" id="pocket-model"></button>
+      </fieldset>
       <label>Navi nói
         <select name="language"><option value="vi">Tiếng Việt</option><option value="en">English</option></select>
       </label>
