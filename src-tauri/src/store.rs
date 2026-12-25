@@ -68,7 +68,9 @@ pub struct Settings {
     pub local_url: String,
     /// Script PowerShell bật máy chủ local, nhận tham số `-Port`. Rỗng = không tự bật.
     pub server_script: String,
-    /// Ngôn ngữ navi nói. Giao diện luôn là tiếng Việt.
+    /// Ngôn ngữ của nút, menu và thông báo. Bản dịch nằm trong `src/i18n.ts`.
+    pub ui_language: Language,
+    /// Ngôn ngữ navi nói.
     pub language: Language,
     /// Thư mục Markdown cho phép navi tra cứu. Rỗng = tắt.
     pub knowledge_dir: String,
@@ -91,6 +93,7 @@ impl Default for Settings {
             local_model: String::new(),
             local_url: "http://localhost:1234/v1".into(),
             server_script: if Path::new(SERVER_SCRIPT).is_file() { SERVER_SCRIPT.into() } else { String::new() },
+            ui_language: Language::default(),
             language: Language::default(),
             knowledge_dir: String::new(),
             wake: false,

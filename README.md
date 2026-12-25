@@ -28,6 +28,11 @@ bấm phải để mở chương trình đầy đủ, tạm dừng nghe (micro t
 Tới giờ nhắc việc, navi đọc to bằng giọng Piper chạy ngay trên máy (tắt được trong Cài đặt).
 Navi không nghe "OK Navi" trong lúc đang nói, đang xử lý hoặc đang chiến đấu. Hiện chỉ nhận dạng câu lệnh tiếng Việt.
 
+## Ngôn ngữ
+
+Trong **Cài đặt**, **Ngôn ngữ giao diện** đổi nút, menu, trò chơi và thông báo sang tiếng Anh; **Navi nói** chọn riêng ngôn ngữ navi trả lời.
+Câu mới trên giao diện viết bằng `t('…')` và thêm bản tiếng Anh vào `src/i18n.ts`. Chạy `node scripts/i18n.mjs` để tìm câu còn thiếu.
+
 ## Cấu trúc
 
 | File | Vai trò |
@@ -45,6 +50,7 @@ Navi không nghe "OK Navi" trong lúc đang nói, đang xử lý hoặc đang ch
 | `src/vrm.ts` | Nạp model VRM của bạn |
 | `src/stage.ts` | Cảnh 3D, tư thế, vẽ trận chiến |
 | `src/battle.ts` | Luật trận chiến |
+| `src/i18n.ts` | Bản dịch tiếng Anh của giao diện và thông báo lỗi |
 
 ## Dữ liệu gửi đi
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SHOT_STEP, WAVE_STEP, type Battle, type BattleEvent, type ChipId, type Enemy, type VirusKind, CHIPS } from './battle';
+import { t } from './i18n';
 import { Effects } from './effects';
 import type { BoneName, Emotion, Rig } from './rig';
 
@@ -273,9 +274,9 @@ export class Stage {
     const above = at.clone().setY(id ? 1.25 : 1.75);
     const v = this.viruses.get(id);
     if (v && damage) v.flash = 0.14;
-    if (kind === 'dodge') return this.fx.text(above, 'Né đẹp!', '#8fe3ff');
-    if (kind === 'guard') { this.fx.text(above, 'Chặn', '#bccbec', 0.85); return this.fx.sparks(at.setZ(at.z + 0.4), 0xbfd0f5, 5); }
-    if (kind === 'counter') this.fx.text(above.clone().setY(above.y + 0.4), 'Phản đòn!', '#ffd34d', 1.35);
+    if (kind === 'dodge') return this.fx.text(above, t('Né đẹp!'), '#8fe3ff');
+    if (kind === 'guard') { this.fx.text(above, t('Chặn'), '#bccbec', 0.85); return this.fx.sparks(at.setZ(at.z + 0.4), 0xbfd0f5, 5); }
+    if (kind === 'counter') this.fx.text(above.clone().setY(above.y + 0.4), t('Phản đòn!'), '#ffd34d', 1.35);
     this.fx.text(above, String(damage), id ? (damage >= 30 ? '#ffd34d' : '#ffffff') : '#ff8a73', damage >= 30 ? 1.25 : 0.95);
     this.fx.sparks(at, id ? 0xffc83d : 0xe2492f, damage >= 30 ? 14 : 5);
   }

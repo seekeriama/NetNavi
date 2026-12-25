@@ -1,11 +1,12 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
 import type { ChipId } from './battle';
+import type { Lang } from './i18n';
 
 export interface Task { id: number; title: string; due: string | null; done: boolean }
 export interface Entry { id: number; text: string; at: string }
 export type Provider = 'anthropic' | 'openrouter' | 'local';
-export interface Settings { provider: Provider; navi_name: string; user_name: string; model: string; openrouter_model: string; local_model: string; local_url: string; server_script: string; language: 'vi' | 'en'; knowledge_dir: string; wake: boolean; mic: string; sensitivity: 'low' | 'medium' | 'high'; pocket: 'off' | 'first' | 'only' }
+export interface Settings { provider: Provider; navi_name: string; user_name: string; model: string; openrouter_model: string; local_model: string; local_url: string; server_script: string; ui_language: Lang; language: Lang; knowledge_dir: string; wake: boolean; mic: string; sensitivity: 'low' | 'medium' | 'high'; pocket: 'off' | 'first' | 'only' }
 /** Model AI chạy trên điện thoại. */
 export interface PocketState { status: 'none' | 'waiting' | 'downloading' | 'checking' | 'ready'; done: number; total: number; problem: string; hot: boolean }
 export interface Model { id: string; name: string; input: number | null; output: number | null; free: boolean }
@@ -26,7 +27,7 @@ export const preview = !isTauri();
 export const phone = !preview && /android/i.test(navigator.userAgent);
 
 const temp: Snapshot = {
-  settings: { provider: 'anthropic', navi_name: 'Astra', user_name: '', model: 'claude-opus-5-6', openrouter_model: '', local_model: '', local_url: 'http://localhost:1234/v1', server_script: '', language: 'vi', knowledge_dir: '', wake: false, mic: '', sensitivity: 'medium', pocket: 'off' },
+  settings: { provider: 'anthropic', navi_name: 'Astra', user_name: '', model: 'claude-opus-5-6', openrouter_model: '', local_model: '', local_url: 'http://localhost:1234/v1', server_script: '', ui_language: 'vi', language: 'vi', knowledge_dir: '', wake: false, mic: '', sensitivity: 'medium', pocket: 'off' },
   memories: [], notes: [], tasks: [],
   chat: [{ who: 'user', text: 'Search YouTube for Linkin Park' }, { who: 'navi', text: '[happy] Đang tìm Linkin Park trong YouTube, cậu chọn video nhé!' }],
   chips: { cannon: 1, sweep: 1, heal: 1 }, xp: 0, wins: 0, level: 1, has_key: { anthropic: false, openrouter: false },

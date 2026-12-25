@@ -361,6 +361,12 @@ async fn save_settings(handle: AppHandle, app: Shared<'_, App>, settings: Settin
     }
     *session = None;
     #[cfg(windows)]
+    {
+        // Thả khóa trước, vì đổi menu phải chờ luồng giao diện.
+        let language = app.store.lock().unwrap().state.settings.ui_language;
+        tray::speak(&handle, language);
+    }
+    #[cfg(windows)]
     wake::setup(&handle, &app.store.lock().unwrap().state.settings);
     Ok(())
 }
@@ -499,7 +505,7 @@ pub fn run() {
             #[cfg(windows)]
             {
                 desk::build(app.handle(), &data)?;
-                tray::build(app.handle())?;
+                tray::build(app.handle(), settings.ui_language)?;
                 speech::start(&data);
                 wake::start(app.handle(), &data, &settings);
                 // Cửa sổ chính sinh ra đã ẩn. Chế độ trợ lý chỉ cần navi nhỏ.

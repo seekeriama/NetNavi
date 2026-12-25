@@ -1,4 +1,6 @@
 /** Luật trận chiến, tách khỏi phần vẽ. Lưới 3 cột × 6 hàng: hàng 0-2 của navi, 3-5 của virus. Ô = hàng × 3 + cột. */
+import type { Msg } from './i18n';
+
 export interface Shot { col: number; row: number; from: 'navi' | 'virus'; t: number; damage: number; charged?: boolean }
 export type BattleEvent = 'shoot' | 'slash' | 'chip' | 'blocked' | 'guarded' | 'counter' | 'dodge' | 'hit-virus' | 'hit-navi' | 'kill' | 'cleared' | 'won' | 'lost';
 export type ChipId = 'cannon' | 'sweep' | 'heal' | 'shield' | 'freeze' | 'storm';
@@ -13,7 +15,7 @@ export interface Enemy {
 /** Kết quả một đòn, để phần vẽ hiện số. id 0 là navi. */
 export interface Hit { id: number; col: number; row: number; damage: number; kind: 'normal' | 'counter' | 'guard' | 'dodge' }
 
-export const CHIPS: Record<ChipId, { name: string; hint: string; color: string }> = {
+export const CHIPS: Record<ChipId, { name: Msg; hint: Msg; color: string }> = {
   cannon: { name: 'Pháo Hỏa Tinh', hint: 'Bắn mạnh thẳng cột', color: '#e2492f' },
   sweep: { name: 'Trảm Phong', hint: 'Chém mọi virus trong tầm 3 hàng', color: '#f5ae3d' },
   heal: { name: 'Hồi Giáp', hint: 'Hồi máu', color: '#7fc46b' },
@@ -21,7 +23,7 @@ export const CHIPS: Record<ChipId, { name: string; hint: string; color: string }
   freeze: { name: 'Đóng Băng', hint: 'Virus đứng im và chịu thêm 50% sát thương', color: '#8fb8ee' },
   storm: { name: 'Bão Sét', hint: 'Đánh trúng mọi virus', color: '#c39bea' },
 };
-export const PERKS: Record<PerkId, { name: string; hint: string }> = {
+export const PERKS: Record<PerkId, { name: Msg; hint: Msg }> = {
   heavy: { name: 'Đạn Nặng', hint: 'Đạn mạnh hơn 50%' },
   blade: { name: 'Kiếm Dài', hint: 'Chém mạnh hơn 30%, chạm mọi cột' },
   battery: { name: 'Pin Kép', hint: 'Năng lượng chip nạp nhanh hơn 50%' },

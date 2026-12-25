@@ -4,6 +4,7 @@ import '@fontsource/be-vietnam-pro/700.css';
 import './style.css';
 import { call, on, phone, preview, tell, type Desk, type Model, type PocketState, type Provider, type Settings, type Snapshot, type Task } from './api';
 import { Battle, CHIPS, GAUGE, PERKS, STAGES, type BattleEvent, type ChipId } from './battle';
+import { explain, locale, setInterface, t, type Msg } from './i18n';
 import { LEVEL, duck, music, musicOn, setMusicOn, step, stepLength } from './music';
 import { clearLook, saveLook, savedLook } from './looks';
 import { EMOTIONS, type Emotion } from './rig';
@@ -28,10 +29,12 @@ let streamed = '';
 let battle: Battle | null = null;
 let quiet: ReturnType<typeof setTimeout> | undefined;
 
-/** Câu navi nói sẵn, theo ngôn ngữ đang chọn. */
+/** Câu navi nói sẵn, theo ngôn ngữ navi nói. Chữ trên giao diện thì dùng `t`. */
 const tr = (vi: string, en: string) => (snap.settings.language === 'en' ? en : vi);
+/** Lỗi do navi nói ra. */
+const sorry = (error: unknown) => explain(error, snap.settings.language);
 
-const DOING: Record<string, string> = {
+const DOING: Record<string, Msg> = {
   load_model: 'Đang nạp model, chờ khoảng 10 giây…',
   add_task: 'Đang nhận nhiệm vụ…', list_tasks: 'Đang xem danh sách nhiệm vụ…', complete_task: 'Đang chốt nhiệm vụ…',
   remember: 'Đang ghi nhớ…', forget: 'Đang quên điều đó…', add_note: 'Đang ghi chú…', search_notes: 'Đang tìm ghi chú…',
@@ -53,12 +56,13 @@ let frames: Record<string, string> | null = null;
 function mirror(mode: Desk['mode'], text = desk.text, mood = '') {
   if (!desktop) return;
   Object.assign(desk, { mode, text, mood });
-  const labels = { hello: tr('Cậu cần gì?', 'What do you need?'), talk: tr('Nói', 'Talk'), stop: tr('Dừng', 'Stop'), yes: tr('Mở', 'Open'), no: tr('Không mở', "Don't open"), close: tr('Đóng', 'Close') };
+  const labels = { hello: tr('Cậu cần gì?', 'What do you need?'), talk: t('Nói'), stop: t('Dừng'), yes: t('Mở'), no: t('Không mở'), close: t('Đóng') };
   tell('desk', { ...desk, labels } satisfies Desk);
 }
 function syncDesk() {
   frames = stage.portraits() ?? frames;
   if (frames) tell('desk-frames', frames);
+  mirror(desk.mode, desk.text, desk.mood); // nhãn nút có thể vừa đổi ngôn ngữ
 }
 /** Kết thúc câu đang nói; gọi sớm khi người dùng ngắt lời. */
 let rested: () => void = () => {};
@@ -118,7 +122,7 @@ async function ask(text: string, spoken = false) {
   } catch (error) {
     busy = false;
     if (!message.value) message.value = text;
-    say(String(error), 'sad', true);
+    say(sorry(error), 'sad', true);
   } finally {
     busy = false;
     sendButton.disabled = false;
@@ -148,7 +152,7 @@ on<string>('navi-text', (chunk) => {
   mirror('talking', body, emotion);
 });
 on<{ name: string }>('navi-using', ({ name }) => {
-  speech.textContent = DOING[name] ?? 'Đang xử lý…';
+  speech.textContent = t(DOING[name] ?? 'Đang xử lý…');
   mirror('thinking', speech.textContent);
   stage.talking = false;
   stage.act('think');
@@ -193,15 +197,26 @@ if (phone) {
   document.querySelector('option[value="local"]')!.remove();
   document.querySelector('[name="vrm"]')!.removeAttribute('accept');
 }
+/** Vẽ lại chữ của phần nghe, vì `refresh` có thể vừa đổi ngôn ngữ. */
+let showEars = () => {};
 if (canListen) {
   const mic = $<HTMLButtonElement>('mic');
   let stop: (() => void) | null = null;
   mic.hidden = false;
+  let ears = 'off';
+  showEars = () => {
+    mic.textContent = t(hearing ? 'Dừng' : 'Nói');
+    if (phone) return;
+    const problem = ears.startsWith('error:');
+    $('wake-state').hidden = ears === 'off' || ears === 'listening';
+    $('wake-state').classList.toggle('problem', problem);
+    $('wake-state').textContent = problem ? explain(ears.slice(6)) : t(ears === 'paused' ? 'Tạm dừng nghe, micro đã tắt' : 'Đang chờ “OK Navi”');
+  };
   const listen = (started = false) => {
     clearTimeout(quiet);
     hush();
     hearing = true;
-    mic.textContent = 'Dừng';
+    showEars();
     speech.classList.remove('problem');
     speech.textContent = tr('Tôi đang nghe…', "I'm listening…");
     mirror('listening', speech.textContent);
@@ -210,12 +225,12 @@ if (canListen) {
     stop = listenOnce((text) => { message.value = text; }, (heard, error = '') => {
       stop = null;
       hearing = false;
-      mic.textContent = 'Nói';
+      showEars();
       stage.act('idle');
       message.value = '';
       if (battle) return mirror('idle');
       if (error === 'mic') say(tr('Micro vừa mất kết nối. Cậu kiểm tra lại giúp tôi nhé.', 'I lost the microphone. Could you check it?'), 'sad', true);
-      else if (error && !phone && error !== 'aborted') say(error, 'sad', true);
+      else if (error && !phone && error !== 'aborted') say(sorry(error), 'sad', true);
       else if (heard && !busy) void ask(heard, true);
       else if (error.includes('denied')) say(tr('Tôi cần quyền micro để nghe cậu. Bật trong Cài đặt của điện thoại, mục Ứng dụng, NetNavi, Quyền nhé.', 'I need microphone access to hear you. Turn it on in phone Settings, Apps, NetNavi, Permissions.'), 'sad', true);
       else if (error.includes('network')) say(tr('Mất mạng nên tôi chưa nghe được. Cậu thử lại nhé.', "I couldn't hear you without a connection. Try again?"), 'sad', true);
@@ -238,12 +253,10 @@ if (canListen) {
     on<boolean>('navi-shown', (shown) => stage.pause(!shown));
     void call<boolean>('window_shown').then((shown) => stage.pause(!shown));
     const show = (state: string) => {
-      const problem = state.startsWith('error:');
-      $('wake-state').hidden = state === 'off' || state === 'listening';
-      $('wake-state').classList.toggle('problem', problem);
-      $('wake-state').textContent = problem ? state.slice(6) : state === 'paused' ? 'Tạm dừng nghe, micro đã tắt' : 'Đang chờ “OK Navi”';
+      ears = state;
+      showEars();
       // Cửa sổ này thường đang ẩn, nên lỗi micro phải nói ra ở bong bóng.
-      if (problem && ready && !busy) say(state.slice(6), 'sad', true);
+      if (state.startsWith('error:') && ready && !busy) say(sorry(state.slice(6)), 'sad', true);
     };
     on<string>('wake-state', show);
     void call<string>('wake_state').then(show);
@@ -263,9 +276,9 @@ async function syncFloat(redraw = true) {
   if (!phone) return syncDesk();
   const labels = {
     running: tr(`${snap.settings.navi_name} đang ở cạnh cậu`, `${snap.settings.navi_name} is with you`),
-    hello: tr('Cậu cần gì?', 'What do you need?'), talk: tr('Nói', 'Talk'), stop: tr('Dừng', 'Stop'), open: tr('Mở app', 'Open app'), hide: tr('Ẩn', 'Hide'),
+    hello: tr('Cậu cần gì?', 'What do you need?'), talk: t('Nói'), stop: t('Dừng'), open: t('Mở app'), hide: t('Ẩn'),
     listening: tr('Tôi đang nghe…', "I'm listening…"), thinking: tr('Để tôi xem…', 'Let me see…'),
-    ask: tr('Mở liên kết này nhé?', 'Open this link?'), yes: tr('Mở', 'Open'), no: tr('Không mở', "Don't open"),
+    ask: tr('Mở liên kết này nhé?', 'Open this link?'), yes: t('Mở'), no: t('Không mở'),
     unheard: tr('Tôi chưa nghe rõ. Bấm Nói rồi thử lại nhé.', "I didn't catch that. Tap Talk and try again."),
     denied: tr('Tôi cần quyền micro. Mở app rồi bấm Nói một lần để cho phép nhé.', 'I need microphone access. Open the app and tap the talk button once to allow it.'),
     network: tr('Mất mạng nên tôi chưa nghe được.', "I couldn't hear you without a connection."),
@@ -273,7 +286,7 @@ async function syncFloat(redraw = true) {
   };
   const frames = redraw && floating() ? stage.portraits() : null;
   const on = await call<boolean>('float_set', { enabled: floating(), language: snap.settings.language === 'en' ? 'en-US' : 'vi-VN', labels, frames });
-  $('float-state').textContent = floating() && !on ? 'Chưa có quyền. Bật “Xuất hiện trên cùng” cho NetNavi trong Cài đặt của máy.' : '';
+  $('float-state').textContent = floating() && !on ? t('Chưa có quyền. Bật “Xuất hiện trên cùng” cho NetNavi trong Cài đặt của máy.') : '';
 }
 if (phone) {
   $('float-row').hidden = false;
@@ -281,13 +294,13 @@ if (phone) {
   field('float').addEventListener('change', async () => {
     if (!field('float').checked) return;
     // Trang cấp quyền của hệ thống tự mở nếu chưa có quyền.
-    if (!await call<boolean>('float_permission')) $('float-state').textContent = 'Bật quyền cho NetNavi ở trang vừa mở, rồi quay lại đây bấm Lưu.';
+    if (!await call<boolean>('float_permission')) $('float-state').textContent = t('Bật quyền cho NetNavi ở trang vừa mở, rồi quay lại đây bấm Lưu.');
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && floating()) void syncFloat(false).catch(console.error); });
 }
 on<{ text: string; problem: boolean }>('navi-said', ({ text, problem }) => {
   const { emotion, body } = split(text);
-  if (!busy) say(body || text, problem ? 'sad' : emotion, problem, false); // navi nổi đã đọc rồi
+  if (!busy) say(problem ? sorry(body || text) : body || text, problem ? 'sad' : emotion, problem, false); // navi nổi đã đọc rồi
 });
 
 // Trạng thái
@@ -307,30 +320,33 @@ const empty = (text: string) => Object.assign(document.createElement('li'), { te
 async function refresh() {
   snap = await call<Snapshot>('snapshot');
   const { settings: s, level, xp } = snap;
+  setInterface(s.ui_language);
   setLanguage(s.language);
+  showEars();
+  showMute();
   const floor = 50 * level * (level - 1);
   $('name').textContent = s.navi_name;
-  $('rank').textContent = `Cấp ${level}, thắng ${snap.wins} trận`;
+  $('rank').textContent = t('Cấp {level}, thắng {wins} trận', { level, wins: snap.wins });
   $<HTMLProgressElement>('xp').value = (xp - floor) / (100 * level);
-  message.placeholder = `Giao việc cho ${s.navi_name}`;
+  message.placeholder = t('Giao việc cho {name}', { name: s.navi_name });
   const open = snap.tasks.filter((t) => !t.done);
-  $('open-tasks').textContent = open.length ? `Nhiệm vụ (${open.length})` : 'Nhiệm vụ';
+  $('open-tasks').textContent = open.length ? t('Nhiệm vụ ({n})', { n: open.length }) : t('Nhiệm vụ');
   $('task-list').replaceChildren(...(open.length
-    ? open.map((t) => item(t.title, t.due ? new Date(t.due).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' }) : '', 'Xong', async () => {
-        const reward = await call<string>('complete_task', { id: t.id });
-        if (!busy) say(tr(`Xong "${t.title}"! Mình nhận được ${reward ?? 'thưởng'}!`, `"${t.title}" is done! We earned a battle chip!`), 'happy');
+    ? open.map((task) => item(task.title, task.due ? new Date(task.due).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short' }) : '', t('Xong'), async () => {
+        const reward = await call<string>('complete_task', { id: task.id });
+        if (!busy) say(tr(`Xong "${task.title}"! Mình nhận được ${reward ?? 'thưởng'}!`, `"${task.title}" is done! We earned a battle chip!`), 'happy');
       }))
-    : [empty('Chưa có nhiệm vụ nào.')]));
+    : [empty(t('Chưa có nhiệm vụ nào.'))]));
   $('chip-list').replaceChildren(...(Object.keys(CHIPS) as ChipId[]).filter((id) => snap.chips[id]).map((id) => {
     const li = empty('');
-    const span = Object.assign(document.createElement('span'), { textContent: CHIPS[id].name });
-    span.append(Object.assign(document.createElement('small'), { textContent: CHIPS[id].hint }));
-    li.append(span, `Cấp ${snap.chips[id]}`);
+    const span = Object.assign(document.createElement('span'), { textContent: t(CHIPS[id].name) });
+    span.append(Object.assign(document.createElement('small'), { textContent: t(CHIPS[id].hint) }));
+    li.append(span, t('Cấp {level}', { level: snap.chips[id]! }));
     return li;
   }));
   $('memory-list').replaceChildren(...(snap.memories.length
-    ? snap.memories.map((m) => item(m.text, m.at, 'Quên', () => call('forget', { id: m.id })))
-    : [empty('Navi chưa nhớ điều gì về bạn.')]));
+    ? snap.memories.map((m) => item(m.text, m.at, t('Quên'), () => call('forget', { id: m.id })))
+    : [empty(t('Navi chưa nhớ điều gì về bạn.'))]));
 }
 
 $<HTMLFormElement>('new-task').addEventListener('submit', async (e) => {
@@ -342,11 +358,11 @@ $<HTMLFormElement>('new-task').addEventListener('submit', async (e) => {
 });
 
 // Cài đặt
-const fail = (error: unknown) => { $('settings-error').textContent = error instanceof Error ? error.message : String(error); };
+const fail = (error: unknown) => { $('settings-error').textContent = explain(error); };
 
 let models: Model[] = [];
 let picked = '';
-const price = (m: Model) => m.free ? 'miễn phí' : m.input === null || m.output === null ? 'giá tùy model' : `$${+m.input.toFixed(2)} / $${+m.output.toFixed(2)}`;
+const price = (m: Model) => m.free ? t('miễn phí') : m.input === null || m.output === null ? t('giá tùy model') : `$${+m.input.toFixed(2)} / $${+m.output.toFixed(2)}`;
 
 function showModels() {
   const words = $<HTMLInputElement>('model-search').value.toLowerCase().split(/\s+/).filter(Boolean);
@@ -354,9 +370,10 @@ function showModels() {
   const found = models.filter((m) => (!freeOnly || m.free) && words.every((w) => `${m.name} ${m.id}`.toLowerCase().includes(w)));
   $('model-list').replaceChildren(...found.map((m) => new Option(`${m.name}, ${price(m)}`, m.id, false, m.id === picked)));
   const now = models.find((m) => m.id === picked);
-  $('model-picked').textContent = !picked ? 'Chưa chọn model.'
-    : now?.free ? `Đang chọn ${picked}. Model miễn phí bị giới hạn lượt, không tra được web, và nhà cung cấp có thể lưu nội dung để huấn luyện.`
-    : `Đang chọn ${picked}${now ? `, ${price(now)} cho 1 triệu token vào / ra` : ''}.`;
+  $('model-picked').textContent = !picked ? t('Chưa chọn model.')
+    : now?.free ? t('Đang chọn {model}. Model miễn phí bị giới hạn lượt, không tra được web, và nhà cung cấp có thể lưu nội dung để huấn luyện.', { model: picked })
+    : now ? t('Đang chọn {model}, {price} cho 1 triệu token vào / ra.', { model: picked, price: price(now) })
+    : t('Đang chọn {model}.', { model: picked });
 }
 
 async function showProvider() {
@@ -364,32 +381,32 @@ async function showProvider() {
   form.querySelectorAll<HTMLElement>('[data-for]').forEach((el) => { el.hidden = !el.dataset.for!.split(' ').includes(provider); });
   if (provider === 'local') return void findLocal();
   const router = provider === 'openrouter';
-  $('key-label').textContent = router ? 'Key OpenRouter' : 'API key Anthropic';
-  $('key-state').textContent = snap.has_key[provider] ? 'Đã có key. Để trống nếu không đổi.'
-    : `Chưa có. Tạo key tại ${router ? 'openrouter.ai/keys' : 'platform.claude.com'} rồi dán vào đây.`;
+  $('key-label').textContent = t(router ? 'Key OpenRouter' : 'API key Anthropic');
+  $('key-state').textContent = snap.has_key[provider] ? t('Đã có key. Để trống nếu không đổi.')
+    : t('Chưa có. Tạo key tại {site} rồi dán vào đây.', { site: router ? 'openrouter.ai/keys' : 'platform.claude.com' });
   if (!router) return;
   showModels();
   if (models.length) return;
-  $('model-picked').textContent = 'Đang tải danh sách model…';
+  $('model-picked').textContent = t('Đang tải danh sách model…');
   try {
     models = await call<Model[]>('list_models', { provider, url: '', script: '' });
     const now = models.find((m) => m.id === picked);
     if (now) $<HTMLInputElement>('model-free').checked = now.free;
     showModels();
-  } catch (error) { $('model-picked').textContent = String(error); }
+  } catch (error) { $('model-picked').textContent = explain(error); }
 }
 
 async function findLocal() {
   const list = $<HTMLSelectElement>('local-list');
   const chosen = list.value || snap.settings.local_model;
-  $('local-state').textContent = 'Đang tìm model…';
+  $('local-state').textContent = t('Đang tìm model…');
   try {
     const found = await call<Model[]>('list_models', { provider: 'local', url: field('local_url').value, script: field('server_script').value });
     list.replaceChildren(...found.map((m) => new Option(m.name, m.id, false, m.id === chosen)));
-    $('local-state').textContent = found.length ? 'Miễn phí, không cần mạng, dữ liệu không rời máy. Navi không tra web được khi dùng model này.' : 'Máy chủ đang chạy nhưng chưa có model nào.';
+    $('local-state').textContent = t(found.length ? 'Miễn phí, không cần mạng, dữ liệu không rời máy. Navi không tra web được khi dùng model này.' : 'Máy chủ đang chạy nhưng chưa có model nào.');
   } catch (error) {
     list.replaceChildren(...(chosen ? [new Option(chosen, chosen)] : []));
-    $('local-state').textContent = String(error);
+    $('local-state').textContent = explain(error);
   }
 }
 
@@ -398,7 +415,7 @@ async function showWake() {
   field('wake').checked = wake;
   field('sensitivity').value = sensitivity;
   const list = field('mic') as unknown as HTMLSelectElement;
-  list.replaceChildren(new Option('Micro mặc định của Windows', ''), ...(mic ? [new Option('Micro đã chọn (đang không cắm)', mic, false, true)] : []));
+  list.replaceChildren(new Option(t('Micro mặc định của Windows'), ''), ...(mic ? [new Option(t('Micro đã chọn (đang không cắm)'), mic, false, true)] : []));
   if (preview) return;
   field('autostart').checked = await call<boolean>('autostart');
   const mics = await call<{ id: string; name: string }[]>('wake_mics');
@@ -416,36 +433,37 @@ async function showPocket() {
   try {
     const now = await call<PocketState>('pocket_state');
     pocket = now.status;
-    const gb = (n: number) => (n / 1e9).toFixed(1).replace('.', ',');
-    $('pocket-state').textContent = now.problem || {
-      none: `Chưa có model. Tải ${gb(now.total)} GB từ Hugging Face, chỉ qua Wi-Fi.`,
-      waiting: `Đã tải ${gb(now.done)} / ${gb(now.total)} GB. ${now.hot ? 'Điện thoại đang nóng, máy sẽ tự tải tiếp khi nguội.' : 'Đang chờ Wi-Fi hoặc chờ máy bắt đầu tải.'}`,
-      downloading: `Đã tải ${gb(now.done)} / ${gb(now.total)} GB. Cậu có thể đóng app, máy vẫn tải tiếp.`,
-      checking: 'Đang kiểm tra model…',
-      ready: 'Model đã sẵn sàng.',
+    const gb = (n: number) => (n / 1e9).toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    const size = { done: gb(now.done), total: gb(now.total) };
+    $('pocket-state').textContent = explain(now.problem) || {
+      none: t('Chưa có model. Tải {total} GB từ Hugging Face, chỉ qua Wi-Fi.', size),
+      waiting: t(now.hot ? 'Đã tải {done} / {total} GB. Điện thoại đang nóng, máy sẽ tự tải tiếp khi nguội.' : 'Đã tải {done} / {total} GB. Đang chờ Wi-Fi hoặc chờ máy bắt đầu tải.', size),
+      downloading: t('Đã tải {done} / {total} GB. Cậu có thể đóng app, máy vẫn tải tiếp.', size),
+      checking: t('Đang kiểm tra model…'),
+      ready: t('Model đã sẵn sàng.'),
     }[now.status];
-    button.textContent = { none: 'Tải model', waiting: 'Hủy tải', downloading: 'Hủy tải', checking: 'Đang kiểm tra', ready: 'Xóa model khỏi máy' }[now.status];
+    button.textContent = t(({ none: 'Tải model', waiting: 'Hủy tải', downloading: 'Hủy tải', checking: 'Đang kiểm tra', ready: 'Xóa model khỏi máy' } as const)[now.status]);
     button.disabled = now.status === 'checking';
     $('pocket-progress').hidden = now.status !== 'downloading' && now.status !== 'waiting';
     Object.assign($<HTMLProgressElement>('pocket-progress'), { max: now.total, value: now.done });
-  } catch (error) { $('pocket-state').textContent = String(error); }
+  } catch (error) { $('pocket-state').textContent = explain(error); }
   if ($<HTMLDialogElement>('settings').open && pocket !== 'none' && pocket !== 'ready') pocketTimer = setTimeout(() => void showPocket(), 1500);
 }
 $('pocket-model').addEventListener('click', async () => {
   const button = $<HTMLButtonElement>('pocket-model');
   // Bấm hai lần mới xóa, vì tải lại rất lâu.
-  if (pocket === 'ready' && button.textContent !== 'Bấm lần nữa để xóa') { button.textContent = 'Bấm lần nữa để xóa'; return; }
+  if (pocket === 'ready' && button.textContent !== t('Bấm lần nữa để xóa')) { button.textContent = t('Bấm lần nữa để xóa'); return; }
   button.disabled = true;
   try {
     await call(pocket === 'none' ? 'pocket_download' : 'pocket_remove');
     await showPocket();
-  } catch (error) { $('pocket-state').textContent = String(error); }
+  } catch (error) { $('pocket-state').textContent = explain(error); }
   button.disabled = false;
 });
 
 function openSettings() {
   picked = snap.settings.openrouter_model;
-  for (const name of ['provider', 'navi_name', 'user_name', 'model', 'local_url', 'server_script', 'language', 'knowledge_dir'] as const) field(name).value = snap.settings[name];
+  for (const name of ['provider', 'navi_name', 'user_name', 'model', 'local_url', 'server_script', 'ui_language', 'language', 'knowledge_dir'] as const) field(name).value = snap.settings[name];
   field('key').value = '';
   field('voice').checked = localStorage.getItem('voice') === 'on';
   field('remind').checked = localStorage.getItem('remind') !== 'off';
@@ -453,7 +471,7 @@ function openSettings() {
   field('pocket').value = snap.settings.pocket;
   if (!phone) void showWake();
   void showProvider();
-  $('voice-state').textContent = hasVoice() ? '' : phone ? 'Điện thoại chưa có giọng đọc cho ngôn ngữ này. Thêm trong Cài đặt của máy, tìm “Chuyển văn bản sang lời nói”.' : 'Chưa có giọng đọc. Chạy models.ps1 trong thư mục dự án để tải giọng tiếng Việt.';
+  $('voice-state').textContent = hasVoice() ? '' : t(phone ? 'Điện thoại chưa có giọng đọc cho ngôn ngữ này. Thêm trong Cài đặt của máy, tìm “Chuyển văn bản sang lời nói”.' : 'Chưa có giọng đọc. Chạy models.ps1 trong thư mục dự án để tải giọng tiếng Việt.');
   $('settings-error').textContent = '';
   $<HTMLDialogElement>('settings').showModal();
   void showPocket();
@@ -469,7 +487,7 @@ $('model-list').addEventListener('change', () => { picked = $<HTMLSelectElement>
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
-    const values = Object.fromEntries(['provider', 'navi_name', 'user_name', 'model', 'local_url', 'server_script', 'language', 'knowledge_dir'].map((n) => [n, field(n).value.trim()]));
+    const values = Object.fromEntries(['provider', 'navi_name', 'user_name', 'model', 'local_url', 'server_script', 'ui_language', 'language', 'knowledge_dir'].map((n) => [n, field(n).value.trim()]));
     const settings = { ...values, openrouter_model: picked, local_model: $<HTMLSelectElement>('local-list').value || snap.settings.local_model, wake: field('wake').checked, mic: field('mic').value, sensitivity: field('sensitivity').value, pocket: field('pocket').value } as unknown as Settings;
     if (phone && settings.pocket !== 'off' && pocket !== 'ready') throw new Error('Tải model xong rồi hãy bật AI trên điện thoại nhé.');
     await call('save_settings', { settings });
@@ -505,28 +523,28 @@ function showHistory() {
     li.className = who;
     const name = document.createElement('span');
     name.className = 'sr';
-    name.textContent = who === 'user' ? 'Cậu: ' : `${snap.settings.navi_name}: `;
+    name.textContent = who === 'user' ? t('Cậu: ') : `${snap.settings.navi_name}: `;
     li.append(name, who === 'user' ? text : split(text).body || text);
     return li;
   }));
-  $('history-state').textContent = snap.chat.length ? '' : 'Chưa có tin nào.';
+  $('history-state').textContent = snap.chat.length ? '' : t('Chưa có tin nào.');
   $<HTMLButtonElement>('clear-chat').disabled = !snap.chat.length;
-  $('clear-chat').textContent = 'Xóa lịch sử';
+  $('clear-chat').textContent = t('Xóa lịch sử');
   $('chat-list').scrollTop = $('chat-list').scrollHeight;
 }
 $('open-history').addEventListener('click', () => { history.showModal(); showHistory(); });
 $('clear-chat').addEventListener('click', async () => {
   // Bấm hai lần mới xóa, vì không khôi phục được.
-  if ($('clear-chat').textContent === 'Xóa lịch sử') {
-    $('clear-chat').textContent = 'Bấm lần nữa để xóa';
-    $('history-state').textContent = `Xóa hẳn các tin này. ${snap.settings.navi_name} vẫn giữ nhiệm vụ, ghi chú và trí nhớ.`;
+  if ($('clear-chat').textContent === t('Xóa lịch sử')) {
+    $('clear-chat').textContent = t('Bấm lần nữa để xóa');
+    $('history-state').textContent = t('Xóa hẳn các tin này. {name} vẫn giữ nhiệm vụ, ghi chú và trí nhớ.', { name: snap.settings.navi_name });
     return;
   }
   try {
     await call('clear_chat');
     await refresh();
     showHistory();
-  } catch (error) { $('history-state').textContent = String(error); }
+  } catch (error) { $('history-state').textContent = explain(error); }
 });
 
 $('open-tasks').addEventListener('click', () => $<HTMLDialogElement>('tasks').showModal());
@@ -560,7 +578,7 @@ function startBattle() {
   });
 }
 
-const TIPS = [
+const TIPS: Msg[] = [
   'Virus nháy đỏ là lúc sắp đánh. Chém đúng lúc đó để phản đòn.',
   'Khiên chặn đạn thường. Chém hoặc giữ nút Bắn để phá khiên.',
   'Chém liền 3 đòn, đòn cuối mạnh nhất. Trùm nổi giận khi còn nửa máu.',
@@ -568,18 +586,18 @@ const TIPS = [
 let total = 1;
 function showStage(b: Battle) {
   total = b.enemies.reduce((sum, e) => sum + e.max, 0);
-  $('virus-name').textContent = b.stage === STAGES ? 'Trùm Hắc Lõi' : `Virus, đợt ${b.stage}/${STAGES}`;
-  $('tip').textContent = TIPS[b.stage - 1];
+  $('virus-name').textContent = b.stage === STAGES ? t('Trùm Hắc Lõi') : t('Virus, đợt {n}/{all}', { n: b.stage, all: STAGES });
+  $('tip').textContent = t(TIPS[b.stage - 1]);
   $('tip').hidden = false;
   $('perks').hidden = true;
   $('fight').classList.remove('choosing');
 }
 
 function offerPerks(b: Battle) {
-  $('tip').textContent = `Sạch đợt ${b.stage}! Chọn một nâng cấp cho trận này.`;
+  $('tip').textContent = t('Sạch đợt {n}! Chọn một nâng cấp cho trận này.', { n: b.stage });
   $('perks').replaceChildren(...b.offers.map((id, i) => {
-    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: PERKS[id].name });
-    button.append(Object.assign(document.createElement('small'), { textContent: PERKS[id].hint }));
+    const button = Object.assign(document.createElement('button'), { type: 'button', textContent: t(PERKS[id].name) });
+    button.append(Object.assign(document.createElement('small'), { textContent: t(PERKS[id].hint) }));
     button.addEventListener('click', () => pick(i));
     return button;
   }));
@@ -600,7 +618,7 @@ function drawChips(b: Battle) {
   if (drawn !== b.hand.join()) {
     drawn = b.hand.join();
     $('chips').replaceChildren(...b.hand.map((id, slot) => {
-      const button = Object.assign(document.createElement('button'), { type: 'button', textContent: CHIPS[id].name, title: CHIPS[id].hint });
+      const button = Object.assign(document.createElement('button'), { type: 'button', textContent: t(CHIPS[id].name), title: t(CHIPS[id].hint) });
       button.style.setProperty('--chip', CHIPS[id].color);
       button.addEventListener('pointerdown', () => chip(slot));
       return button;
@@ -688,8 +706,8 @@ const attack = (kind: 'press' | 'release' | 'slash') => {
   onBattle(events, battle);
 };
 const showMute = () => {
-  $('mute').textContent = soundOn() ? 'Tắt tiếng động' : 'Bật tiếng động';
-  $('mute-music').textContent = musicOn() ? 'Tắt nhạc' : 'Bật nhạc';
+  $('mute').textContent = t(soundOn() ? 'Tắt tiếng động' : 'Bật tiếng động');
+  $('mute-music').textContent = t(musicOn() ? 'Tắt nhạc' : 'Bật nhạc');
 };
 $('mute-music').addEventListener('click', () => { setMusicOn(!musicOn()); showMute(); });
 $('mute').addEventListener('click', () => { setSound(!soundOn()); showMute(); play('pick'); });
@@ -730,7 +748,7 @@ if (floating()) await syncFloat().catch(console.error);
 if (desktop) syncDesk();
 ready = true;
 const deafness = desktop ? await call<string>('wake_state') : '';
-if (preview) say('Đây là bản xem trước giao diện, tôi chưa có bộ não. Cậu vẫn đấu với virus được.');
-else if (deafness.startsWith('error:')) say(deafness.slice(6), 'sad', true);
-else if (snap.settings.pocket !== 'only' && snap.settings.provider !== 'local' && !snap.has_key[snap.settings.provider]) say(`Tôi là ${snap.settings.navi_name}. Mở Cài đặt, thêm API key${phone ? '' : ' hoặc chọn model trên máy'} để đánh thức tôi nhé.`);
+if (preview) say(tr('Đây là bản xem trước giao diện, tôi chưa có bộ não. Cậu vẫn đấu với virus được.', 'This is a preview, so I have no brain yet. You can still battle viruses.'));
+else if (deafness.startsWith('error:')) say(sorry(deafness.slice(6)), 'sad', true);
+else if (snap.settings.pocket !== 'only' && snap.settings.provider !== 'local' && !snap.has_key[snap.settings.provider]) say(tr(`Tôi là ${snap.settings.navi_name}. Mở Cài đặt, thêm API key${phone ? '' : ' hoặc chọn model trên máy'} để đánh thức tôi nhé.`, `I'm ${snap.settings.navi_name}. Open Settings and add an API key${phone ? '' : ' or choose a local model'} to wake me up.`));
 else say(snap.settings.user_name ? tr(`${snap.settings.user_name}, tôi sẵn sàng rồi.`, `${snap.settings.user_name}, I'm ready.`) : tr('Tôi sẵn sàng rồi! Cậu tên gì?', "I'm fired up and ready! What's your name?"), 'happy');
