@@ -36,7 +36,7 @@ const DOING: Record<string, string> = {
   add_task: 'Đang nhận nhiệm vụ…', list_tasks: 'Đang xem danh sách nhiệm vụ…', complete_task: 'Đang chốt nhiệm vụ…',
   remember: 'Đang ghi nhớ…', forget: 'Đang quên điều đó…', add_note: 'Đang ghi chú…', search_notes: 'Đang tìm ghi chú…',
   search_knowledge: 'Đang lục kho kiến thức…', read_knowledge: 'Đang đọc tài liệu…', open_link: 'Đang chờ cậu đồng ý…',
-  play_music: 'Đang tìm nhạc…', open_app: 'Đang mở ứng dụng…', set_alarm: 'Đang đặt báo thức…', set_timer: 'Đang hẹn giờ…', search: 'Đang mở kết quả tìm kiếm…', show_map: 'Đang mở bản đồ…', dial: 'Đang mở màn hình gọi…', draft_message: 'Đang soạn tin…',
+  play_music: 'Đang tìm nhạc…', open_app: 'Đang mở ứng dụng…', set_volume: 'Đang chỉnh âm lượng…', media: 'Đang gửi lệnh cho trình phát…', phone_status: 'Đang xem trạng thái máy…', set_alarm: 'Đang đặt báo thức…', set_timer: 'Đang hẹn giờ…', search: 'Đang mở kết quả tìm kiếm…', show_map: 'Đang mở bản đồ…', dial: 'Đang mở màn hình gọi…', draft_message: 'Đang soạn tin…',
 };
 
 function split(text: string): { emotion: Emotion; body: string } {

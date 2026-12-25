@@ -1,4 +1,4 @@
-//! Lệnh thường ngày làm ngay trên điện thoại, không cần AI hay mạng.
+//! Lệnh thường ngày làm ngay trên thiết bị, không cần AI hay mạng.
 //!
 //! Chỉ nhận khi hiểu trọn cả câu. Câu lạ, thiếu thông tin hoặc mơ hồ trả về `None` để AI xử lý.
 
@@ -13,6 +13,7 @@ pub enum Command {
     Flashlight(bool),
     Volume(i64),
     VolumeBy(i64),
+    Unmute,
     Media(&'static str),
     Timer(u64),
     Alarm(u32, u32),
@@ -73,6 +74,7 @@ fn fixed(line: &str) -> Option<Command> {
         | "bài tiếp theo" | "bài kế tiếp" | "chuyển bài" | "qua bài khác" => Command::Media("next"),
         "previous song" | "previous track" | "play previous song" | "play previous track" | "last song" | "bài trước" | "quay lại bài trước" => Command::Media("previous"),
         "mute" | "mute music" | "mute volume" | "tắt tiếng" | "tắt âm thanh" => Command::Volume(0),
+        "unmute" | "unmute volume" | "turn sound on" | "turn sound back on" | "bật tiếng" | "bật tiếng lên" | "mở tiếng" | "bật âm thanh" | "bật lại tiếng" => Command::Unmute,
         "max volume" | "maximum volume" | "full volume" | "turn volume to max" | "set volume to max" | "set volume to maximum" | "âm lượng tối đa" | "mở to hết cỡ" => Command::Volume(100),
         "volume up" | "turn up volume" | "turn volume up" | "turn it up" | "raise volume" | "increase volume" | "louder" | "turn up music" | "turn music up"
         | "tăng âm lượng" | "tăng âm lượng lên" | "to lên" | "mở to lên" => Command::VolumeBy(VOLUME_STEP),
@@ -216,8 +218,8 @@ fn time(text: &str, half: Option<&str>) -> Option<(u32, u32)> {
 }
 
 fn open(line: &str) -> Option<Command> {
-    let rest = after(line, &["open", "open the", "open my", "open up", "launch", "launch the", "mở", "mở ứng dụng", "mở app"])?;
-    let name = rest.strip_suffix(" app").or_else(|| rest.strip_suffix(" application")).unwrap_or(rest);
+    let rest = after(line, &["open", "open the", "open my", "open up", "launch", "launch the", "mở", "mở ứng dụng", "mở app", "mở phần mềm", "khởi động"])?;
+    let name = rest.strip_suffix(" app").or_else(|| rest.strip_suffix(" application")).or_else(|| rest.strip_suffix(" lên")).unwrap_or(rest);
     let list: Vec<&str> = name.split(' ').collect();
     // Những từ cho thấy người dùng muốn nhiều hơn là mở một ứng dụng.
     const MORE: [&str; 42] = ["and", "then", "or", "in", "on", "with", "for", "to", "of", "about", "a", "an", "it", "this", "that", "some", "website", "site", "page", "web", "link", "video", "channel", "song", "playlist", "battle",
@@ -231,6 +233,8 @@ impl Command {
         match self {
             Self::Flashlight(on) => ("flashlight", json!({"on": on})),
             Self::Volume(percent) => ("set_volume", json!({"percent": percent})),
+            // Android không nhận mục này nên câu đó vẫn chuyển cho AI.
+            Self::Unmute => ("set_volume", json!({"unmute": true})),
             Self::VolumeBy(_) | Self::Battery => ("phone_status", json!({})),
             Self::Media(action) => ("media", json!({"action": action})),
             Self::Timer(seconds) => ("set_timer", json!({"seconds": seconds})),
@@ -254,13 +258,13 @@ impl Command {
         Ok(self.say(&done, language == Language::En))
     }
 
-    /// `done` là câu báo kết quả của `PhonePlugin.kt`.
+    /// `done` là câu báo kết quả của `PhonePlugin.kt` hoặc `pc.rs`.
     fn say(&self, done: &str, english: bool) -> String {
         let pick = |vi: String, en: String| if english { en } else { vi };
         let line = match self {
             Self::Flashlight(true) => pick("Đèn pin bật rồi!".into(), "Flashlight's on!".into()),
             Self::Flashlight(false) => pick("Đèn pin tắt rồi!".into(), "Flashlight's off!".into()),
-            Self::Volume(_) | Self::VolumeBy(_) => {
+            Self::Volume(_) | Self::VolumeBy(_) | Self::Unmute => {
                 let level = percents(done).last().copied().unwrap_or_default();
                 pick(format!("Âm lượng đang ở {level}%!"), format!("Volume is at {level}%!"))
             }
@@ -274,6 +278,7 @@ impl Command {
                 let label = done.strip_prefix("Đã mở ").map_or(name.as_str(), |l| l.trim_end_matches('.'));
                 pick(format!("Mở {label} đây!"), format!("Opening {label}!"))
             }
+            Self::Battery if done.starts_with("Máy không có pin") => pick("Máy này không dùng pin.".into(), "This computer has no battery.".into()),
             Self::Battery => {
                 let level = percents(done).first().copied().unwrap_or_default();
                 let charging = done.contains("đang sạc");
@@ -306,7 +311,7 @@ mod tests {
         for (text, want) in [
             ("Turn on the flashlight", Flashlight(true)), ("Hey Astra, can you turn the torch off please?", Flashlight(false)), ("Bật đèn pin giúp tôi nhé", Flashlight(true)),
             ("Set the volume to 50%", Volume(50)), ("volume thirty five percent", Volume(35)), ("Đặt âm lượng 40 phần trăm", Volume(40)), ("Mute", Volume(0)),
-            ("Turn it up", VolumeBy(20)), ("giảm âm lượng", VolumeBy(-20)),
+            ("Bật tiếng lên", Unmute), ("Mở Excel lên đi", app("excel")), ("khởi động Bambu Studio", app("bambu studio")), ("Turn it up", VolumeBy(20)), ("giảm âm lượng", VolumeBy(-20)),
             ("Pause the music.", Media("pause")), ("next song", Media("next")), ("mở nhạc đi", Media("play")),
             ("Set a timer for 5 minutes", Timer(300)), ("set a ten minute timer", Timer(600)), ("Set a timer for 1 hour and 30 minutes", Timer(5400)),
             ("timer for half an hour", Timer(1800)), ("Set a timer for an hour", Timer(3600)), ("hẹn giờ 1 tiếng 15 phút", Timer(4500)),
@@ -336,6 +341,8 @@ mod tests {
 
     #[test]
     fn reports_what_the_phone_said() {
+        assert_eq!(Command::Battery.say("Máy không có pin. Âm lượng máy tính 46%.", false), "[happy] Máy này không dùng pin.");
+        assert_eq!(percents("Máy không có pin. Âm lượng máy tính 46%.").last(), Some(&46));
         assert_eq!(Command::Battery.say("Pin 80%, đang sạc. Âm lượng nhạc và video 46%.", true), "[happy] Battery's at 80% and charging.");
         assert_eq!(percents("Pin 80%, không sạc. Âm lượng nhạc và video 46%.").last(), Some(&46));
         assert_eq!(Command::Volume(50).say("Âm lượng nhạc và video đang ở 53%.", false), "[happy] Âm lượng đang ở 53%!");

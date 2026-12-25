@@ -4,6 +4,8 @@ mod desk;
 mod floating;
 mod keys;
 mod local_server;
+#[cfg(windows)]
+mod pc;
 mod phone;
 mod quick;
 #[cfg(target_os = "android")]
@@ -196,7 +198,7 @@ async fn converse(handle: &AppHandle, message: &str) -> Result<String, String> {
 
 /// Lệnh thường ngày thì làm ngay trên máy. `None` nghĩa là cần tới AI, kể cả khi lệnh làm không được.
 async fn do_quickly(handle: &AppHandle, settings: &Settings, message: &str) -> Result<Option<String>, String> {
-    let Some(command) = quick::parse(message, &settings.navi_name).filter(|_| phone::AVAILABLE) else { return Ok(None) };
+    let Some(command) = quick::parse(message, &settings.navi_name).filter(|c| phone::NAMES.contains(&c.skill())) else { return Ok(None) };
     let app = handle.state::<App>();
     let mut session = app.session.try_lock().map_err(|_| "Tôi đang xử lý việc trước đó.")?;
     let _ = handle.emit("navi-using", serde_json::json!({"name": command.skill()}));

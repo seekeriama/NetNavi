@@ -61,6 +61,12 @@ tra được tên miền nào ngoài máy, mọi kết nối AI đi qua lõi Rus
 Giọng đọc: `vi_VN-vais1000-medium` của Piper, dữ liệu VAIS-1000 (CC BY 4.0). Phần phiên âm espeak-ng theo giấy phép GPL-3.0, cần lưu ý
 nếu sau này phát hành app cho người khác.
 
+## Điều khiển máy tính
+
+Nói hoặc gõ: "Mở Excel", "Tăng âm lượng", "Âm lượng 30%", "Tắt tiếng", "Tạm dừng nhạc", "Bài tiếp theo", "Tìm nhạc Trịnh trên YouTube",
+"Mở bản đồ Vũng Tàu". Câu quen thuộc (`src-tauri/src/quick.rs`) được làm ngay trên máy, câu khác mới gửi tới AI.
+`src-tauri/src/pc.rs` chỉ mở ứng dụng có trong Start menu, không nhận đường dẫn hay lệnh, không tắt máy, không xóa file, không gõ phím thay.
+
 ## Chưa có
 
 - Đọc thông báo: cần lọc mã OTP và cho chọn từng ứng dụng.

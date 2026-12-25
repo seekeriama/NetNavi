@@ -56,9 +56,7 @@ pub fn definitions(state: &State) -> Vec<(&'static str, &'static str, Value)> {
         tools.push(("read_knowledge", "Đọc một file từ kết quả search_knowledge.",
             object(json!({"path": {"type": "string"}}), json!(["path"]))));
     }
-    if phone::AVAILABLE {
-        tools.extend(phone_definitions());
-    }
+    tools.extend(device_definitions().into_iter().filter(|t| phone::NAMES.contains(&t.0)));
     if state.settings.language == Language::En {
         for tool in &mut tools {
             tool.1 = english(tool.0);
@@ -67,15 +65,16 @@ pub fn definitions(state: &State) -> Vec<(&'static str, &'static str, Value)> {
     tools
 }
 
-fn phone_definitions() -> Vec<(&'static str, &'static str, Value)> {
+/// Kỹ năng điều khiển thiết bị. Mỗi nền tảng chỉ dùng những tên có trong `phone::NAMES`.
+fn device_definitions() -> Vec<(&'static str, &'static str, Value)> {
     let object = |props: Value, required: Value| json!({"type": "object", "properties": props, "required": required, "additionalProperties": false});
     vec![
-        ("open_app", "Mở một ứng dụng trên điện thoại theo tên.", object(json!({"name": {"type": "string"}}), json!(["name"]))),
+        ("open_app", "Mở một ứng dụng đã cài trên thiết bị này theo tên.", object(json!({"name": {"type": "string"}}), json!(["name"]))),
         ("set_alarm", "Đặt báo thức reo chuông trong ứng dụng Đồng hồ, cho lần kế tiếp tới giờ đó. Lời nhắc có nội dung hoặc có ngày thì dùng add_task.",
             object(json!({"time": {"type": "string", "description": "HH:MM, 24 giờ"}, "label": {"type": "string"}}), json!(["time"]))),
         ("set_timer", "Hẹn giờ đếm ngược trong ứng dụng Đồng hồ.", object(json!({"seconds": {"type": "integer"}, "label": {"type": "string"}}), json!(["seconds"]))),
         ("flashlight", "Bật hoặc tắt đèn pin.", object(json!({"on": {"type": "boolean"}}), json!(["on"]))),
-        ("set_volume", "Đặt âm lượng nhạc và video. Muốn to hơn hoặc nhỏ hơn thì xem mức hiện tại bằng phone_status trước.",
+        ("set_volume", "Đặt âm lượng, 0 là tắt tiếng. Muốn to hơn hoặc nhỏ hơn thì xem mức hiện tại bằng phone_status trước.",
             object(json!({"percent": {"type": "integer", "description": "0 đến 100"}}), json!(["percent"]))),
         ("media", "Phát tiếp, tạm dừng hoặc chuyển bài trong ứng dụng nhạc. Muốn một bài hay ca sĩ cụ thể thì dùng play_music.",
             object(json!({"action": {"type": "string", "enum": ["play", "pause", "next", "previous"]}, "app": {"type": "string", "description": "Chỉ điền khi người dùng nêu tên ứng dụng"}}), json!(["action"]))),
@@ -104,11 +103,11 @@ fn english(name: &str) -> &'static str {
         "start_battle" => "Open the virus battle game. Call it when the user wants to fight or play.",
         "search_knowledge" => "Search the user's Markdown knowledge base (work, technical). Use it before answering specialist questions. Use a few short keywords.",
         "read_knowledge" => "Read one file found by search_knowledge.",
-        "open_app" => "Open an app on the phone by name.",
+        "open_app" => "Open an app installed on this device by name.",
         "set_alarm" => "Set a ringing alarm in the Clock app for the next time that hour comes. For a reminder with content or a date, use add_task.",
         "set_timer" => "Start a countdown timer in the Clock app.",
         "flashlight" => "Turn the flashlight on or off.",
-        "set_volume" => "Set music and video volume. For louder or quieter, check the current level with phone_status first.",
+        "set_volume" => "Set the volume; 0 mutes. For louder or quieter, check the current level with phone_status first.",
         "media" => "Resume, pause or skip tracks in the music app. For a specific song or artist, use play_music. Fill app only if the user names one.",
         "play_music" => "Find and play a song, artist or album. Fill app only if the user names one.",
         "phone_status" => "Check battery level and current volume.",
@@ -222,7 +221,8 @@ mod tests {
 
     #[test]
     fn phone_tools_match_their_names() {
-        assert!(phone_definitions().iter().map(|t| t.0).eq(phone::NAMES));
+        assert!(phone::NAMES.iter().all(|n| phone::ALL.contains(n)));
+        assert!(device_definitions().iter().map(|t| t.0).eq(phone::ALL));
     }
 
     #[test]

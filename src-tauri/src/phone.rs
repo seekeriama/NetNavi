@@ -1,14 +1,20 @@
-//! Kỹ năng điều khiển điện thoại (Android), nối với `PhonePlugin.kt`.
+//! Kỹ năng điều khiển thiết bị: Android nối với `PhonePlugin.kt`, Windows làm trong `pc.rs`.
 
 use serde_json::Value;
 
-/// Trùng với tên trong `tools::phone_definitions`.
-pub const NAMES: [&str; 12] = [
+/// Mọi kỹ năng, trùng với tên trong `tools::device_definitions`.
+#[cfg(any(target_os = "android", test))]
+pub const ALL: [&str; 12] = [
     "open_app", "set_alarm", "set_timer", "flashlight", "set_volume", "media", "play_music", "phone_status", "search", "show_map", "dial", "draft_message",
 ];
 
-/// Bật cả khi chạy test để kiểm tra phần khai báo ngay trên máy tính.
-pub const AVAILABLE: bool = cfg!(any(target_os = "android", test));
+/// Kỹ năng thiết bị này làm được.
+#[cfg(target_os = "android")]
+pub const NAMES: &[&str] = &ALL;
+#[cfg(windows)]
+pub const NAMES: &[&str] = &crate::pc::NAMES;
+#[cfg(not(any(target_os = "android", windows)))]
+pub const NAMES: &[&str] = &[];
 
 #[cfg(target_os = "android")]
 mod imp {
@@ -46,9 +52,11 @@ pub use imp::plugin;
 pub async fn run(name: &str, input: &Value) -> Result<String, String> {
     #[cfg(target_os = "android")]
     return imp::run(name, input).await;
-    #[cfg(not(target_os = "android"))]
+    #[cfg(windows)]
+    return crate::pc::run(name, input).await;
+    #[cfg(not(any(target_os = "android", windows)))]
     {
         let _ = input;
-        Err(format!("'{name}' chỉ dùng được trên điện thoại"))
+        Err(format!("'{name}' chưa dùng được trên thiết bị này"))
     }
 }
