@@ -112,3 +112,7 @@ không cập nhật đè được nữa, phải gỡ app và mất dữ liệu. 
 Bảo mật trên điện thoại: API key, hội thoại, trí nhớ, ghi chú và nhiệm vụ được mã hóa AES-GCM bằng khóa trong Android Keystore;
 không sao lưu ra ngoài; tắt gỡ lỗi; chặn cửa sổ lạ che lên app. Tên việc đang chờ nhắc vẫn nằm dạng chữ thường trong vùng riêng của app,
 vì hệ thống cần đọc khi app đã đóng. Máy đã bị chiếm quyền root thì mã hóa này không bảo vệ được.
+
+## Giấy phép
+
+GPL-3.0-or-later, xem [LICENSE](LICENSE). Bản Windows chứa eSpeak NG (GPLv3) để phiên âm giọng đọc tiếng Việt.
