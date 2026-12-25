@@ -12,6 +12,15 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 
+/** Khung navi, tính bằng dp; các con số nằm trong `src/chibi.ts`. `head`: chỗ đuôi bong bóng chỉ vào, `overlap`: phần bong bóng lấn vào khung. */
+@InvokeArg
+class FloatSize {
+  var width: Int = 104
+  var height: Int = 104
+  var head: Int = 77
+  var overlap: Int = 4
+}
+
 @InvokeArg
 class FloatArgs {
   var enabled: Boolean = false
@@ -19,6 +28,7 @@ class FloatArgs {
   /** Tên dáng và ảnh PNG dạng base64. Bỏ trống là giữ ảnh cũ. */
   var frames: Map<String, String>? = null
   var labels: Map<String, String> = emptyMap()
+  var shape: FloatSize = FloatSize()
   lateinit var onEvent: Channel
 }
 

@@ -166,6 +166,12 @@
       </fieldset>
       <label class="check" id="float-row" hidden><input name="float" type="checkbox" /> Navi nổi trên màn hình khi dùng ứng dụng khác</label>
       <p class="hint" id="float-state"></p>
+      <div class="look">
+        <label>Navi nhỏ trên màn hình
+          <select name="look"><option value="head">Chỉ đầu, đuôi lửa</option><option value="body">Thân chibi</option><option value="bun">Bánh bao</option><option value="model">Mô hình 3D</option></select>
+        </label>
+        <img id="look-image" alt="" />
+      </div>
       <label>Ngoại hình (file .vrm) <input name="vrm" type="file" accept=".vrm" /></label>
       <button type="button" id="default-look">Dùng chiến binh mặc định</button>
       <p id="settings-error" role="alert"></p>

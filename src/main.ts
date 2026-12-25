@@ -7,6 +7,7 @@ import { Battle, CHIPS, GAUGE, PERKS, STAGES, type BattleEvent, type ChipId } fr
 import { explain, locale, setInterface, t, type Msg } from './i18n';
 import { LEVEL, duck, music, musicOn, setMusicOn, step, stepLength } from './music';
 import { clearLook, saveLook, savedLook } from './looks';
+import { SHAPES, chibi, type Look } from './chibi';
 import { EMOTIONS, type Emotion } from './rig';
 import { ALL_SOUNDS, output, play, render, setSound, soundOn, type Sound } from './sound';
 import { Stage } from './stage';
@@ -59,8 +60,13 @@ function mirror(mode: Desk['mode'], text = desk.text, mood = '') {
   const labels = { hello: tr('Cậu cần gì?', 'What do you need?'), talk: t('Nói'), stop: t('Dừng'), yes: t('Mở'), no: t('Không mở'), close: t('Đóng') };
   tell('desk', { ...desk, labels } satisfies Desk);
 }
-function syncDesk() {
-  frames = stage.portraits() ?? frames;
+/** Kiểu navi nhỏ, nhớ riêng trên từng máy. */
+const look = () => { const kept = localStorage.getItem('look') as Look | null; return kept && kept in SHAPES ? kept : 'head'; };
+/** Ảnh của navi nhỏ. Mô hình 3D không chụp được giữa trận đấu. */
+const smallNavi = async (kind = look()) => (kind === 'model' ? stage.portraits() : chibi(kind));
+async function syncDesk() {
+  frames = await smallNavi() ?? frames;
+  await call('desk_shape', { shape: SHAPES[look()] });
   if (frames) tell('desk-frames', frames);
   mirror(desk.mode, desk.text, desk.mood); // nhãn nút có thể vừa đổi ngôn ngữ
 }
@@ -273,7 +279,7 @@ if (desktop) on<string>('desk-press', (kind) => {
 // Navi nổi trên ứng dụng khác
 const floating = () => phone && localStorage.getItem('float') === 'on';
 async function syncFloat(redraw = true) {
-  if (!phone) return syncDesk();
+  if (!phone) return desktop ? syncDesk() : undefined;
   const labels = {
     running: tr(`${snap.settings.navi_name} đang ở cạnh cậu`, `${snap.settings.navi_name} is with you`),
     hello: tr('Cậu cần gì?', 'What do you need?'), talk: t('Nói'), stop: t('Dừng'), open: t('Mở app'), hide: t('Ẩn'),
@@ -284,8 +290,8 @@ async function syncFloat(redraw = true) {
     network: tr('Mất mạng nên tôi chưa nghe được.', "I couldn't hear you without a connection."),
     unavailable: tr('Máy này chưa nhận giọng nói được.', "Voice input isn't working on this device."),
   };
-  const frames = redraw && floating() ? stage.portraits() : null;
-  const on = await call<boolean>('float_set', { enabled: floating(), language: snap.settings.language === 'en' ? 'en-US' : 'vi-VN', labels, frames });
+  const frames = redraw && floating() ? await smallNavi() : null;
+  const on = await call<boolean>('float_set', { enabled: floating(), language: snap.settings.language === 'en' ? 'en-US' : 'vi-VN', labels, frames, shape: SHAPES[look()] });
   $('float-state').textContent = floating() && !on ? t('Chưa có quyền. Bật “Xuất hiện trên cùng” cho NetNavi trong Cài đặt của máy.') : '';
 }
 if (phone) {
@@ -469,6 +475,8 @@ function openSettings() {
   field('remind').checked = localStorage.getItem('remind') !== 'off';
   field('float').checked = floating();
   field('pocket').value = snap.settings.pocket;
+  field('look').value = look();
+  void showLook();
   if (!phone) void showWake();
   void showProvider();
   $('voice-state').textContent = hasVoice() ? '' : t(phone ? 'Điện thoại chưa có giọng đọc cho ngôn ngữ này. Thêm trong Cài đặt của máy, tìm “Chuyển văn bản sang lời nói”.' : 'Chưa có giọng đọc. Chạy models.ps1 trong thư mục dự án để tải giọng tiếng Việt.');
@@ -477,6 +485,12 @@ function openSettings() {
   void showPocket();
 }
 
+/** Hình xem trước của kiểu đang chọn. */
+async function showLook() {
+  const all = await smallNavi(field('look').value as Look);
+  if (all) $<HTMLImageElement>('look-image').src = `data:image/png;base64,${all.idle}`;
+}
+field('look').addEventListener('change', () => void showLook());
 field('provider').addEventListener('change', () => { field('key').value = ''; void showProvider(); });
 $('local-refresh').addEventListener('click', () => void findLocal());
 $('model-search').addEventListener('input', showModels);
@@ -495,6 +509,7 @@ form.addEventListener('submit', async (e) => {
     if (settings.provider !== 'local' && field('key').value) await call('save_key', { provider: settings.provider, key: field('key').value });
     localStorage.setItem('voice', field('voice').checked ? 'on' : 'off');
     localStorage.setItem('remind', field('remind').checked ? 'on' : 'off');
+    localStorage.setItem('look', field('look').value);
     localStorage.setItem('float', field('float').checked ? 'on' : 'off');
     const file = field('vrm').files?.[0];
     if (file) {
@@ -745,7 +760,7 @@ try {
   }
 } catch (error) { console.error('Không tải được ngoại hình đã lưu', error); }
 if (floating()) await syncFloat().catch(console.error);
-if (desktop) syncDesk();
+if (desktop) await syncDesk().catch(console.error);
 ready = true;
 const deafness = desktop ? await call<string>('wake_state') : '';
 if (preview) say(tr('Đây là bản xem trước giao diện, tôi chưa có bộ não. Cậu vẫn đấu với virus được.', 'This is a preview, so I have no brain yet. You can still battle viruses.'));

@@ -56,7 +56,7 @@ mod imp {
         ready("permission", json!({})).await
     }
 
-    pub async fn set(app: AppHandle, enabled: bool, language: String, labels: HashMap<String, String>, frames: Option<HashMap<String, String>>) -> Result<bool, String> {
+    pub async fn set(app: AppHandle, enabled: bool, language: String, labels: HashMap<String, String>, frames: Option<HashMap<String, String>>, shape: serde_json::Value) -> Result<bool, String> {
         let on_event: Channel = Channel::new(move |body| {
             if let InvokeResponseBody::Json(text) = body
                 && let Ok(event) = serde_json::from_str::<Event>(&text)
@@ -65,7 +65,7 @@ mod imp {
             }
             Ok(())
         });
-        ready("set", json!({"enabled": enabled, "language": language, "labels": labels, "frames": frames, "onEvent": on_event})).await
+        ready("set", json!({"enabled": enabled, "language": language, "labels": labels, "frames": frames, "shape": shape, "onEvent": on_event})).await
     }
 
     fn handle_event(app: &AppHandle, event: Event) {
@@ -114,7 +114,7 @@ mod imp {
     use tauri::AppHandle;
 
     pub async fn permission() -> Result<bool, String> { Ok(false) }
-    pub async fn set(_: AppHandle, _: bool, _: String, _: HashMap<String, String>, _: Option<HashMap<String, String>>) -> Result<bool, String> { Ok(false) }
+    pub async fn set(_: AppHandle, _: bool, _: String, _: HashMap<String, String>, _: Option<HashMap<String, String>>, _: serde_json::Value) -> Result<bool, String> { Ok(false) }
 }
 
 /// Đã có quyền hiện trên ứng dụng khác chưa; chưa có thì mở trang cấp quyền.
@@ -125,6 +125,6 @@ pub async fn float_permission() -> Result<bool, String> {
 
 /// Trả về navi nổi có đang bật thật hay không.
 #[tauri::command]
-pub async fn float_set(app: AppHandle, enabled: bool, language: String, labels: HashMap<String, String>, frames: Option<HashMap<String, String>>) -> Result<bool, String> {
-    imp::set(app, enabled, language, labels, frames).await
+pub async fn float_set(app: AppHandle, enabled: bool, language: String, labels: HashMap<String, String>, frames: Option<HashMap<String, String>>, shape: serde_json::Value) -> Result<bool, String> {
+    imp::set(app, enabled, language, labels, frames, shape).await
 }

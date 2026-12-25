@@ -25,6 +25,7 @@ Mỗi nhiệm vụ hoàn thành ngoài đời cho một Battle Chip mới hoặc
 
 Khi bật mục này, app chạy ở chế độ trợ lý: màn hình chỉ có một navi nhỏ. Bấm trái để mở hộp thoại nói chuyện, kéo để dời chỗ,
 bấm phải để mở chương trình đầy đủ, tạm dừng nghe (micro tắt hẳn), giấu navi hoặc thoát. Bấm X hay thu nhỏ cửa sổ lớn thì navi nhỏ trở lại.
+Hình navi nhỏ chọn trong **Cài đặt**, mục **Navi nhỏ trên màn hình**: chỉ đầu với đuôi lửa, thân chibi, bánh bao hoặc mô hình 3D. Điện thoại cũng có mục này.
 Tới giờ nhắc việc, navi đọc to bằng giọng Piper chạy ngay trên máy (tắt được trong Cài đặt).
 Navi không nghe "OK Navi" trong lúc đang nói, đang xử lý hoặc đang chiến đấu. Hiện chỉ nhận dạng câu lệnh tiếng Việt.
 
@@ -43,6 +44,7 @@ Câu mới trên giao diện viết bằng `t('…')` và thêm bản tiếng An
 | `src-tauri/src/wake.rs` | Chờ "OK Navi", ghi và nhận dạng câu lệnh ngay trên máy (sherpa-onnx) |
 | `src-tauri/src/speech.rs` | Đọc tiếng Việt ngay trên máy |
 | `src-tauri/src/desk.rs`, `src/float.ts` | Navi nhỏ và bong bóng thoại trên màn hình Windows |
+| `src/chibi.ts` | Hình vẽ và khung của navi nhỏ, dùng chung cho Windows và Android |
 | `src-tauri/src/tray.rs` | Khay hệ thống, mở cùng Windows |
 | `src-tauri/src/tools.rs` | Kỹ năng: nhiệm vụ, trí nhớ, ghi chú, kho kiến thức |
 | `src-tauri/src/store.rs` | Dữ liệu lâu dài (`navi.json` trong thư mục dữ liệu ứng dụng), cấp độ |
@@ -84,7 +86,7 @@ Cắm điện thoại (đã bật Gỡ lỗi USB) rồi chạy `.\android.ps1` �
 - `src-tauri/gen/android/.../KeysPlugin.kt`: API key mã hóa bằng Android Keystore.
 - `src-tauri/src/reminders.rs`: giao lịch nhắc cho hệ thống, nên vẫn báo khi app đã đóng.
 - `VoicePlugin.kt`, `src-tauri/src/voice.rs`: nghe và nói bằng dịch vụ giọng nói của điện thoại.
-- `FloatService.kt`, `FloatPlugin.kt`, `src-tauri/src/floating.rs`: navi nổi trên ứng dụng khác, dùng ảnh chụp sẵn từ `Stage.portraits()` cho nhẹ pin.
+- `FloatService.kt`, `FloatPlugin.kt`, `src-tauri/src/floating.rs`: navi nổi trên ứng dụng khác, dùng ảnh vẽ sẵn từ `src/chibi.ts` (hoặc `Stage.portraits()` khi chọn mô hình 3D) cho nhẹ pin.
 - `PhonePlugin.kt`, `src-tauri/src/phone.rs`: mở ứng dụng, báo thức, đèn pin, âm lượng, nhạc, bản đồ. Gọi và nhắn tin chỉ soạn sẵn.
 - `src-tauri/src/quick.rs`: lệnh thường ngày làm ngay, không cần AI.
 - `PocketPlugin.kt`, `src-tauri/src/pocket.rs`: AI chạy ngay trên điện thoại.

@@ -486,7 +486,7 @@ pub fn run() {
         pocket::pocket_state, pocket::pocket_download, pocket::pocket_remove,
         wake::wake_state, wake::wake_listen, wake::wake_stop, wake::wake_mute, wake::wake_mics,
         tray::window_shown, tray::autostart, tray::set_autostart,
-        desk::desk_near, desk::desk_tap, desk::desk_press, desk::desk_menu, desk::desk_grab, desk::desk_drag, desk::desk_drop, desk::desk_bubble
+        desk::desk_near, desk::desk_tap, desk::desk_press, desk::desk_menu, desk::desk_grab, desk::desk_drag, desk::desk_drop, desk::desk_bubble, desk::desk_shape
     ]);
     builder
         .plugin(tauri_plugin_notification::init())

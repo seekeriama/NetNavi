@@ -64,6 +64,7 @@ const EN = {
   'Mở cùng Windows, chỉ hiện navi nhỏ': 'Start with Windows, showing only the small navi', 'Navi nổi trên màn hình khi dùng ứng dụng khác': 'Show a floating navi over other apps',
   'Chưa có quyền. Bật “Xuất hiện trên cùng” cho NetNavi trong Cài đặt của máy.': 'Permission needed. Turn on “Appear on top” for NetNavi in phone Settings.',
   'Bật quyền cho NetNavi ở trang vừa mở, rồi quay lại đây bấm Lưu.': 'Allow NetNavi on the page that just opened, then come back and press Save.',
+  'Navi nhỏ trên màn hình': 'Small on-screen navi', 'Chỉ đầu, đuôi lửa': 'Head with flame', 'Thân chibi': 'Chibi body', 'Bánh bao': 'Dumpling', 'Mô hình 3D': '3D model',
   'Ngoại hình (file .vrm)': 'Appearance (.vrm file)', 'Dùng chiến binh mặc định': 'Use the default warrior',
 
   // Chiến đấu

@@ -93,6 +93,7 @@ class FloatService : Service() {
     refuse.text = label("no")
     open.contentDescription = label("open")
     close.contentDescription = label("hide")
+    resize()
     draw()
     return START_NOT_STICKY
   }
@@ -139,7 +140,7 @@ class FloatService : Service() {
     if (fresh) {
       // Bong bóng nở ra từ phía navi.
       bubble.pivotX = if (onLeft()) 0f else (panelAt.width - 2 * dp(SHADE)).toFloat()
-      bubble.pivotY = dp(HEAD).toFloat()
+      bubble.pivotY = dp(size.head).toFloat()
       bubble.scaleX = 0.8f; bubble.scaleY = 0.8f; bubble.alpha = 0f
       bubble.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(180).setInterpolator(DecelerateInterpolator()).start()
     }
@@ -156,14 +157,14 @@ class FloatService : Service() {
     if (panel.parent == null) return
     val (width, height) = screen()
     val left = onLeft()
-    val free = (if (left) width - spriteAt.x - spriteAt.width else spriteAt.x) + dp(OVERLAP)
+    val free = (if (left) width - spriteAt.x - spriteAt.width else spriteAt.x) + dp(size.overlap)
     panelAt.width = minOf(free, dp(320))
     val tail = dp(TAIL)
     bubble.setPadding(dp(14) + if (left) tail else 0, dp(12), dp(14) + if (left) 0 else tail, dp(12))
     panel.measure(View.MeasureSpec.makeMeasureSpec(panelAt.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
-    panelAt.x = if (left) spriteAt.x + spriteAt.width - dp(OVERLAP) else spriteAt.x + dp(OVERLAP) - panelAt.width
+    panelAt.x = if (left) spriteAt.x + spriteAt.width - dp(size.overlap) else spriteAt.x + dp(size.overlap) - panelAt.width
     panelAt.y = spriteAt.y.coerceIn(0, maxOf(0, height - panel.measuredHeight))
-    shape.point(left, (spriteAt.y + dp(HEAD) - panelAt.y - dp(SHADE)).toFloat())
+    shape.point(left, (spriteAt.y + dp(size.head) - panelAt.y - dp(SHADE)).toFloat())
     bubble.invalidateOutline()
     windows.updateViewLayout(panel, panelAt)
   }
@@ -281,10 +282,12 @@ class FloatService : Service() {
   @SuppressLint("ClickableViewAccessibility")
   private fun buildSprite() {
     sprite = ImageView(this).apply { contentDescription = "Navi" }
-    spriteAt = overlay(dp(84), dp(140))
+    spriteAt = overlay(dp(size.width), dp(size.height))
     val (width, height) = screen()
-    spriteAt.x = prefs.getInt("x", width - spriteAt.width)
-    spriteAt.y = prefs.getInt("y", height / 2)
+    // Kiểu navi có thể đã đổi từ lần trước, nên giữ lại phía màn hình chứ không giữ đúng số cũ.
+    val left = prefs.getInt("x", width) < width / 2
+    spriteAt.x = if (left) 0 else width - spriteAt.width
+    spriteAt.y = prefs.getInt("y", height / 2).coerceIn(0, maxOf(0, height - spriteAt.height))
     val slop = ViewConfiguration.get(this).scaledTouchSlop
     var downX = 0f; var downY = 0f; var fromX = 0; var fromY = 0; var moved = false; var spoke = false
     sprite.setOnTouchListener { _, e ->
@@ -312,6 +315,17 @@ class FloatService : Service() {
       }
       true
     }
+  }
+
+  /** Đổi khung theo kiểu navi vừa chọn, giữ nguyên chân và phía màn hình. */
+  private fun resize() {
+    val width = dp(size.width); val height = dp(size.height)
+    if (width == spriteAt.width && height == spriteAt.height) return
+    val left = onLeft()
+    val feet = spriteAt.y + spriteAt.height
+    spriteAt.width = width
+    spriteAt.height = height
+    moveTo(if (left) 0 else screen().first - width, feet - height)
   }
 
   private fun moveTo(x: Int, y: Int) {
@@ -418,10 +432,6 @@ class FloatService : Service() {
     // Kích thước tính bằng dp
     private const val TAIL = 12
     private const val SHADE = 10
-    /** Độ cao của miệng navi so với đỉnh ảnh. */
-    private const val HEAD = 36
-    /** Ảnh navi có lề trong suốt, cho bong bóng lấn vào để đuôi chạm gần mặt. */
-    private const val OVERLAP = 20
     /** Địa chỉ web, ký hiệu Markdown và emoji không nên đọc thành lời. */
     private val UNSPOKEN = Regex("""https?://\S+|[*_#`~|>\p{So}\uFE0F]""")
 
@@ -429,6 +439,7 @@ class FloatService : Service() {
       private set
     private var frames: Map<String, Bitmap> = emptyMap()
     private var labels: Map<String, String> = emptyMap()
+    private var size = FloatSize()
     private var language = "vi-VN"
     private var events: Channel? = null
 
@@ -439,6 +450,7 @@ class FloatService : Service() {
         frames = all.mapValues { (_, png) -> Base64.decode(png, Base64.DEFAULT).let { BitmapFactory.decodeByteArray(it, 0, it.size) } }
       }
       labels = args.labels
+      size = args.shape
       language = args.language
       events = args.onEvent
     }

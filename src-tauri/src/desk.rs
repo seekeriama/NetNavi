@@ -12,6 +12,24 @@ pub fn allows(window: &str, command: &str) -> bool {
     window == "main" || ALLOWED.contains(&command)
 }
 
+/// Khung của kiểu navi đang chọn, tính bằng pixel logic. Các con số nằm trong `src/chibi.ts`.
+#[derive(Clone, Copy, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub struct Shape {
+    width: f64,
+    height: f64,
+    /// Độ cao mà đuôi bong bóng chỉ vào, so với đỉnh ảnh.
+    head: f64,
+    /// Phần bong bóng được lấn vào khung, để đuôi chạm gần mặt.
+    overlap: f64,
+}
+
+impl Default for Shape {
+    fn default() -> Self {
+        Self { width: 104.0, height: 104.0, head: 77.0, overlap: 4.0 }
+    }
+}
+
 #[derive(serde::Serialize)]
 #[cfg_attr(not(windows), allow(dead_code))]
 pub struct Place {
@@ -29,19 +47,14 @@ mod imp {
     use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId, SetForegroundWindow};
     use tauri::{AppHandle, Emitter, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
-    use super::Place;
+    use super::{Place, Shape};
     use crate::App;
 
     const NAVI: &str = "float";
     const BUBBLE: &str = "bubble";
     // Kích thước tính bằng pixel logic, lấy theo bản Android.
-    const SIZE: (f64, f64) = (84.0, 140.0);
     const BUBBLE_WIDTH: f64 = 320.0;
     const BUBBLE_MAX: f64 = 420.0;
-    /// Độ cao của miệng navi so với đỉnh ảnh.
-    const HEAD: f64 = 36.0;
-    /// Ảnh navi có lề trong suốt, cho bong bóng lấn vào để đuôi chạm gần mặt.
-    const OVERLAP: f64 = 20.0;
 
     /// WebView chỉ hiện giao diện có sẵn trong app, mọi kết nối AI đều đi qua Rust. Vì vậy chặn nó tra tên miền,
     /// để các dịch vụ nền của Edge không tự gọi ra ngoài. Phải giống hệt `tauri.windows.conf.json`, nếu không WebView2
@@ -56,11 +69,12 @@ mod imp {
         placed: bool,
         /// Người dùng có muốn navi đứng trên màn hình không.
         wanted: bool,
+        shape: Shape,
     }
 
     impl Default for Saved {
         fn default() -> Self {
-            Self { x: 0, y: 0, placed: false, wanted: true }
+            Self { x: 0, y: 0, placed: false, wanted: true, shape: Shape::default() }
         }
     }
 
@@ -85,9 +99,9 @@ mod imp {
 
     pub fn build(app: &AppHandle, data: &Path) -> tauri::Result<()> {
         let file = data.join("desk.json");
-        let saved = fs::read(&file).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default();
+        let saved: Saved = fs::read(&file).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default();
         app.manage(Desk { file, saved: Mutex::new(saved), grab: Mutex::new((0.0, 0.0)), typing: Mutex::new(0) });
-        for (label, (width, height)) in [(NAVI, SIZE), (BUBBLE, (BUBBLE_WIDTH, 160.0))] {
+        for (label, (width, height)) in [(NAVI, (saved.shape.width, saved.shape.height)), (BUBBLE, (BUBBLE_WIDTH, 160.0))] {
             WebviewWindowBuilder::new(app, label, WebviewUrl::App("float.html".into()))
                 .title("NetNavi")
                 .additional_browser_args(BROWSER)
@@ -137,20 +151,50 @@ mod imp {
 
     fn show_navi(app: &AppHandle) {
         let Some(w) = window(app, NAVI) else { return };
-        if w.is_visible().unwrap_or(false) {
-            return;
+        if !w.is_visible().unwrap_or(false) {
+            stand(app, &w);
+            let _ = w.show();
         }
+    }
+
+    /// Đặt navi vào chỗ đã nhớ, đúng khung đang chọn.
+    fn stand(app: &AppHandle, w: &WebviewWindow) {
         let saved = *app.state::<Desk>().saved.lock().unwrap();
-        if let Some(m) = monitor(&w, saved.x, saved.y) {
-            let scale = m.scale_factor();
-            let size = ((SIZE.0 * scale) as i32, (SIZE.1 * scale) as i32);
+        if let Some(m) = monitor(w, saved.x, saved.y) {
+            let size = pixels(saved.shape, m.scale_factor());
             let a = area(&m);
             let at = if saved.placed { (saved.x, saved.y) } else { (a.0 + a.2, a.1 + a.3 * 6 / 10) };
             let at = inside(at, size, a);
             let _ = w.set_position(PhysicalPosition::new(at.0, at.1));
             let _ = w.set_size(PhysicalSize::new(size.0, size.1));
         }
-        let _ = w.show();
+    }
+
+    fn pixels(shape: Shape, scale: f64) -> (i32, i32) {
+        ((shape.width * scale) as i32, (shape.height * scale) as i32)
+    }
+
+    /// Chỗ mới khi đổi cỡ: giữ nguyên chân, và giữ cạnh đang sát mép màn hình.
+    fn regrow(at: (i32, i32), old: (i32, i32), new: (i32, i32), a: (i32, i32, i32, i32)) -> (i32, i32) {
+        let right = at.0 + old.0 / 2 >= a.0 + a.2 / 2;
+        inside((if right { at.0 + old.0 - new.0 } else { at.0 }, at.1 + old.1 - new.1), new, a)
+    }
+
+    /// Đổi khung theo kiểu navi vừa chọn.
+    pub fn shape(app: &AppHandle, new: Shape) -> Result<(), String> {
+        let sane = |n: f64, low: f64, high: f64| n.is_finite() && (low..=high).contains(&n);
+        if !(sane(new.width, 40.0, 240.0) && sane(new.height, 40.0, 240.0) && sane(new.head, 0.0, new.height) && sane(new.overlap, 0.0, new.width)) {
+            return Err("Khung navi nhỏ không hợp lệ".into());
+        }
+        let saved = *app.state::<Desk>().saved.lock().unwrap();
+        let Some(w) = window(app, NAVI).filter(|_| saved.shape != new) else { return Ok(()) };
+        let at = monitor(&w, saved.x, saved.y).filter(|_| saved.placed).map_or((saved.x, saved.y), |m| {
+            let scale = m.scale_factor();
+            regrow((saved.x, saved.y), pixels(saved.shape, scale), pixels(new, scale), area(&m))
+        });
+        app.state::<Desk>().keep(|s| (s.x, s.y, s.shape) = (at.0, at.1, new));
+        stand(app, &w);
+        Ok(())
     }
 
     fn hide(app: &AppHandle, label: &str) {
@@ -281,8 +325,7 @@ mod imp {
     }
 
     /// Chỗ đặt bong bóng cao `height` cạnh navi, và phía của đuôi. Mọi số đều là pixel thật.
-    fn beside(navi: (i32, i32, i32, i32), bubble: (i32, i32), a: (i32, i32, i32, i32), scale: f64) -> (i32, i32, bool) {
-        let overlap = (OVERLAP * scale) as i32;
+    fn beside(navi: (i32, i32, i32, i32), bubble: (i32, i32), a: (i32, i32, i32, i32), overlap: i32) -> (i32, i32, bool) {
         let left = navi.0 + navi.2 / 2 < a.0 + a.2 / 2;
         let x = if left { navi.0 + navi.2 - overlap } else { navi.0 + overlap - bubble.0 };
         let (x, y) = inside((x, navi.1), bubble, a);
@@ -305,15 +348,16 @@ mod imp {
         let (at, size) = (navi.outer_position().ok()?, navi.outer_size().ok()?);
         let m = monitor(&navi, at.x + size.width as i32 / 2, at.y + size.height as i32 / 2)?;
         let scale = m.scale_factor();
+        let shape = app.state::<Desk>().saved.lock().unwrap().shape;
         let area = area(&m);
         let want = ((BUBBLE_WIDTH * scale) as i32, (height.min(BUBBLE_MAX) * scale).ceil() as i32);
-        let (x, y, left) = beside((at.x, at.y, size.width as i32, size.height as i32), want, area, scale);
+        let (x, y, left) = beside((at.x, at.y, size.width as i32, size.height as i32), want, area, (shape.overlap * scale) as i32);
         let _ = bubble.set_position(PhysicalPosition::new(x, y));
         let _ = bubble.set_size(PhysicalSize::new(want.0, want.1));
         if !bubble.is_visible().unwrap_or(false) {
             let _ = bubble.show();
         }
-        Some(Place { left, tail: f64::from(at.y - y) / scale + HEAD })
+        Some(Place { left, tail: f64::from(at.y - y) / scale + shape.head })
     }
 
     #[cfg(test)]
@@ -325,13 +369,13 @@ mod imp {
         #[test]
         fn bubble_stays_on_screen_and_points_at_navi() {
             // Navi sát phải: bong bóng nằm bên trái navi.
-            assert_eq!(beside((1836, 600, 84, 140), (320, 160), SCREEN, 1.0), (1536, 600, false));
+            assert_eq!(beside((1836, 600, 84, 140), (320, 160), SCREEN, 20), (1536, 600, false));
             // Navi sát trái.
-            assert_eq!(beside((0, 600, 84, 140), (320, 160), SCREEN, 1.0), (64, 600, true));
+            assert_eq!(beside((0, 600, 84, 140), (320, 160), SCREEN, 20), (64, 600, true));
             // Navi ở đáy: bong bóng cao được đẩy lên cho lọt màn hình.
-            assert_eq!(beside((1836, 900, 84, 140), (320, 300), SCREEN, 1.0).1, 740);
+            assert_eq!(beside((1836, 900, 84, 140), (320, 300), SCREEN, 20).1, 740);
             // Màn hình phụ nằm bên trái có tọa độ âm.
-            assert_eq!(beside((-84, 100, 84, 140), (320, 160), (-1920, 0, 1920, 1040), 1.0), (-384, 100, false));
+            assert_eq!(beside((-84, 100, 84, 140), (320, 160), (-1920, 0, 1920, 1040), 20), (-384, 100, false));
         }
 
         #[test]
@@ -347,8 +391,21 @@ mod imp {
         }
 
         #[test]
+        fn new_shape_keeps_feet_and_edge() {
+            assert_eq!(regrow((1836, 600), (84, 140), (104, 104), SCREEN), (1816, 636), "sát phải");
+            assert_eq!(regrow((0, 600), (84, 140), (104, 104), SCREEN), (0, 636), "sát trái");
+            assert_eq!(regrow((0, 0), (104, 104), (84, 140), SCREEN), (0, 0), "không ra ngoài màn hình");
+        }
+
+        #[test]
+        fn reads_places_saved_before_shapes_existed() {
+            let old: Saved = serde_json::from_str(r#"{"x":5,"y":6,"placed":true,"wanted":false}"#).unwrap();
+            assert!((old.x, old.placed, old.wanted, old.shape) == (5, true, false, Shape::default()));
+        }
+
+        #[test]
         fn small_windows_cannot_reach_private_commands() {
-            for command in ["snapshot", "send", "save_settings", "save_key", "approve", "forget", "clear_chat", "wake_listen", "set_autostart"] {
+            for command in ["snapshot", "send", "save_settings", "save_key", "approve", "forget", "clear_chat", "wake_listen", "set_autostart", "desk_shape"] {
                 assert!(!super::super::allows("float", command) && !super::super::allows("bubble", command), "{command}");
                 assert!(super::super::allows("main", command));
             }
@@ -372,6 +429,7 @@ mod imp {
     pub fn drag(_: &AppHandle) {}
     pub fn drop(_: &AppHandle) {}
     pub fn bubble(_: &AppHandle, _: f64) -> Option<super::Place> { None }
+    pub fn shape(_: &AppHandle, _: super::Shape) -> Result<(), String> { Ok(()) }
 }
 
 /// Chuột vừa vào navi hoặc bong bóng.
@@ -416,4 +474,10 @@ pub fn desk_drop(app: tauri::AppHandle) {
 #[tauri::command]
 pub fn desk_bubble(app: tauri::AppHandle, height: f64) -> Option<Place> {
     imp::bubble(&app, height)
+}
+
+/// Kiểu navi nhỏ vừa đổi, hoặc cửa sổ chính vừa mở xong.
+#[tauri::command]
+pub fn desk_shape(app: tauri::AppHandle, shape: Shape) -> Result<(), String> {
+    imp::shape(&app, shape)
 }
